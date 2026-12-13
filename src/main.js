@@ -13,6 +13,7 @@ import { PORTRAITS } from './portraits.js';
 import { installFourD } from './fourd.js';
 import * as Prog from './progression.js';
 import { setLang, tr } from './i18n.js';
+import { Post } from './post.js';
 import { LEAGUES } from './data.js';
 import * as St from './state.js';
 
@@ -23,7 +24,7 @@ const ico = (k, cls = '') => `<svg class="${cls}"><use href="${ICON[k] || k}"/><
 const fmt = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'K' : Math.round(n).toLocaleString('en-US'));
 const fmtT = (s) => { s = Math.max(0, Math.ceil(s)); if (s >= 3600) return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`; if (s >= 60) return `${Math.floor(s / 60)}m ${s % 60}s`; return s + 's'; };
 const clock = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
-const EMBLEMS = ['✦', '☀', '☾', '⚔', '♛', '❖', 'ॐ', '⚡'];
+const EMBLEMS = ['✦', '☀', '☾', '⚔', '♛', '❖', '✶', '⚡'];
 const SNAP_EVERY = 150; // replay snapshots every 5 s
 
 class Game {
@@ -38,9 +39,14 @@ class Game {
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = q !== 'low';
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    // Below High the shadow map is cached and refreshed a few times a second instead of every frame,
+    // and troops use blob shadows: on a full base this removes most of the shadow pass.
+    this.renderer.shadowMap.autoUpdate = q === 'high';
+    TroopRig.shadows = q === 'high';
     this.pr = Math.min(devicePixelRatio || 1, q === 'high' ? 2 : q === 'medium' ? 1.5 : 1);
     this.renderer.setPixelRatio(this.pr);
     this.world = new World(this.renderer, q);
+    this.post = q === 'high' && this.data.settings.post !== false && this.renderer.capabilities.isWebGL2 ? new Post(this.renderer) : null;
     this.scene = this.world.scene;
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.3, 900);
     this.rig = new CameraRig(this.camera, this.canvas);
@@ -71,6 +77,7 @@ class Game {
     this.camera.aspect = w / h;
     this.camera.fov = w < h ? 58 : 42;
     this.camera.updateProjectionMatrix();
+    if (this.post) this.post.setSize(w, h, this.pr);
     for (const p of [this.view.fx, this.view.smoke]) p.mat.uniforms.uScale.value = h * this.pr * 0.9;
     this.world.pointScale = h * this.pr * 0.9;
     if (this.world.weather) this.world.weather.material.uniforms.uScale.value = this.world.pointScale;
@@ -81,7 +88,7 @@ class Game {
     $('loadText').textContent = 'Carving the island…';
     await new Promise((r) => setTimeout(r, 30));
     this.makeThumbs();
-    this.view.setBase(this.homeRecords(), { clan: this.data.clan?.color || 0 });
+    this.view.setBase(this.homeRecords(), { clan: this.data.clan?.color || 0 }); this.shadowTick = 0;
     this.rig.set(0, 2, Math.PI / 4, 0.62, 30, true);
     $('loading').classList.add('hidden');
     $('title').classList.remove('hidden');
@@ -169,9 +176,9 @@ class Game {
     this.speed = 1;
     this.troops.clear();
     this.view.battle = false;
-    this.view.setBase(this.homeRecords(), { clan: this.data.clan?.color || 0 });
+    this.view.setBase(this.homeRecords(), { clan: this.data.clan?.color || 0 }); this.shadowTick = 0;
     this.scaffold();
-    this.world.setBiome('meadow');
+    this.world.setBiome(this.homeSky());
     this.audio.setTheme('home');
     this.paused = false; this.cineSpin = false;
     $('scene').classList.add('hidden');
@@ -213,7 +220,7 @@ class Game {
   }
   rebuildHome() {
     const keepSel = this.selected?.id;
-    this.view.setBase(this.homeRecords(), { clan: this.data.clan?.color || 0 });
+    this.view.setBase(this.homeRecords(), { clan: this.data.clan?.color || 0 }); this.shadowTick = 0;
     this.scaffold();
     for (const [, c] of this.chips) c.remove();
     this.chips.clear();
@@ -1090,12 +1097,15 @@ class Game {
       <span>Graphics</span><div class="seg" id="sQ" style="max-width:340px">${['auto', 'low', 'medium', 'high'].map((q) => `<button data-q="${q}" class="${s.quality === q ? 'on' : ''}">${q}</button>`).join('')}</div>
       <span>Sound</span><div><input type="range" id="sVol" min="0" max="1" step="0.05" value="${s.sound}" style="max-width:340px;--p:${s.sound * 100}%"></div>
       <span>Language</span><div class="seg" style="max-width:220px"><button id="lEn" class="${(s.lang || 'en') === 'en' ? 'on' : ''}">English</button><button id="lHi" class="${s.lang === 'hi' ? 'on' : ''}">हिन्दी</button></div>
+      <span>Day &amp; night</span><div class="seg" style="max-width:220px"><button id="dnOn" class="${s.daynight !== false ? 'on' : ''}">Real time</button><button id="dnOff" class="${s.daynight === false ? 'on' : ''}">Always day</button></div>
       <span>Music</span><div class="seg" style="max-width:160px"><button id="mOn" class="${s.music ? 'on' : ''}">On</button><button id="mOff" class="${s.music ? '' : 'on'}">Off</button></div>
       <span>Progress</span><div><button class="pillbtn danger" id="sReset">Start over</button></div></div>
       <p class="sub" style="margin-top:18px">Graphics changes apply after restarting the game. Your citadel is saved on this device.</p>`);
     $('sName').onchange = (e) => { this.data.name = e.target.value.trim() || 'Chronarch'; St.save(); this.refreshHud(true); };
     $('sQ').querySelectorAll('button').forEach((b) => (b.onclick = () => { s.quality = b.dataset.q; St.save(); this.settingsModal(); this.toast('Restart the game to apply', ''); }));
     $('sVol').oninput = (e) => { s.sound = +e.target.value; e.target.style.setProperty('--p', s.sound * 100 + '%'); this.audio.setVolume(s.sound); St.save(); };
+    $('dnOn').onclick = () => { s.daynight = true; St.save(); this.settingsModal(); if (this.mode === 'home') this.world.setBiome(this.homeSky()); };
+    $('dnOff').onclick = () => { s.daynight = false; St.save(); this.settingsModal(); if (this.mode === 'home') this.world.setBiome(this.homeSky()); };
     $('lEn').onclick = () => { s.lang = 'en'; St.save(); location.reload(); };
     $('lHi').onclick = () => { s.lang = 'hi'; setLang('hi'); St.save(); this.settingsModal(); this.refreshHud(true); };
     $('mOn').onclick = () => { s.music = true; this.audio.setMusic(true); St.save(); this.settingsModal(); };
@@ -1127,7 +1137,7 @@ class Game {
     this.battleOpts = opts;
     this.mode = 'battle';
     this.acc = 0; this.speed = 1;
-    this.view.setBase(base.buildings, { clan: opts.color, battle: true, boss: opts.boss?.type });
+    this.view.setBase(base.buildings, { clan: opts.color, battle: true, boss: opts.boss?.type }); this.shadowTick = 0;
     this.showBoundary(false);
     this.world.grid.material.uniforms.uR.value = GRID / 2 + 0.5;
     this.view.battle = true;
@@ -1440,7 +1450,7 @@ class Game {
     this.mode = 'replay';
     this.rec = rec;
     this.mask.visible = false;
-    this.view.setBase(rec.base.buildings, { clan: rec.clan || 0, battle: true, boss: rec.base.boss?.type });
+    this.view.setBase(rec.base.buildings, { clan: rec.clan || 0, battle: true, boss: rec.base.boss?.type }); this.shadowTick = 0;
     this.world.setBiome(rec.biome || 'meadow');
     this.audio.setTheme(rec.biome && rec.biome !== 'meadow' ? rec.biome : 'battle', true);
     this.view.battle = true; this.view._wallDead = 0;
@@ -1620,8 +1630,27 @@ class Game {
   onHide() { St.save(); }
 
   // ------------------------------------------------------------ main loop
+  // Auto graphics tier: watch the real frame rate and step quality down on slow phones.
+  autoTier(ms) {
+    if (this.data.settings.quality !== 'auto' || this.noRender || document.hidden || ms > 250 || (this.mode !== 'home' && this.mode !== 'battle' && this.mode !== 'replay')) { this.fpsAcc = null; return; }
+    const A = (this.fpsAcc ||= { t: 0, n: 0, warm: 0 });
+    if (A.warm < 2000) { A.warm += ms; return; }
+    A.t += ms; A.n++;
+    if (A.t < 4000) return;
+    const fps = (A.n * 1000) / A.t; A.t = 0; A.n = 0;
+    this.fpsSeen = fps;
+    if (fps < 40 && this.pr > 1) { this.pr = Math.max(1, this.pr - 0.5); this.renderer.setPixelRatio(this.pr); this.resize(); }
+    else if (fps < 45 && this.post) { this.post = null; }
+    else if (fps < 34 && this.world.sun.castShadow) { this.world.sun.castShadow = false; this.toast('Graphics lowered for smooth play', ''); }
+  }
+  homeSky() {
+    if (this.data.settings.daynight === false) return 'meadow';
+    const h = new Date().getHours() + new Date().getMinutes() / 60;
+    return h >= 6.5 && h < 17.5 ? 'meadow' : (h >= 17.5 && h < 19.5) || (h >= 5 && h < 6.5) ? 'dusk' : 'night';
+  }
   frame() {
     const now = performance.now();
+    this.autoTier(now - this.last);
     let dt = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
     this.t += dt;
@@ -1666,7 +1695,8 @@ class Game {
     this.updateChips();
     if (this.tutCheck) { this.tutCheck(); this.spotPlace?.(); }
     if (this.cineSpin) this.rig.want.yaw += dt * 0.12;
-    if (!this.noRender) this.renderer.render(this.scene, this.camera);
+    if (!this.renderer.shadowMap.autoUpdate && ((this.shadowTick = (this.shadowTick || 0) + 1) % (this.mode === 'battle' || this.mode === 'replay' ? 4 : 15) === 0 || this.shadowTick < 3)) this.renderer.shadowMap.needsUpdate = true;
+    if (!this.noRender) { if (this.post) this.post.render(this.scene, this.camera); else this.renderer.render(this.scene, this.camera); }
   }
 }
 

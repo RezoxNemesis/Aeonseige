@@ -49,6 +49,27 @@ for (let lvl = 1; lvl <= 10; lvl++) {
   console.log(`  core ${lvl}: ${s.result.stars}* ${s.pct}% ${s.result.why} · ${s.troops.length} units · ${ms} ms`);
 }
 for (const e of ['trap:amine', 'trap:spring', 'launch', 'garrison', 'shot:hydra', 'beam', 'erase', 'ability:kairo', 'ability:valka']) ok(SEEN.has(e), `normal battles include ${e}`);
+// ---------- stress: 150 troops against a maxed base
+{
+  const base = { buildings: generateBase(10, 4242), loot: { sun: 1e5, aether: 1e5 }, garrison: generateGarrison(10, 4242), garrisonLvl: 8 };
+  const types = ['sentinel', 'archer', 'raider', 'sapper', 'skyray', 'phantom', 'weaver', 'aegis', 'hawk', 'mender'];
+  const troops = {}; types.forEach((t) => (troops[t] = 15));
+  const army = { troops, powers: {}, levels: Object.fromEntries(types.map((t) => [t, 6])), powerLevels: {}, heroes: {}, keep: {} };
+  const s = createBattle(base, army, 4242);
+  let n = 0;
+  for (let i = 0; i < 360 && n < 150; i++) {
+    const a = (i / 360) * Math.PI * 2, r = 19.5;
+    const before = s.troops.length;
+    applyInput(s, { tick: 0, k: 'troop', type: types[n % types.length], x: 20 + Math.cos(a) * r, z: 20 + Math.sin(a) * r });
+    if (s.troops.length > before) n++;
+  }
+  ok(n >= 140, `stress: ${n} troops deployed`);
+  let worst = 0; const t0 = Date.now();
+  for (let i = 0; i < 30 * 60 && !s.ended; i++) { const a = performance.now(); step(s); s.events.length = 0; worst = Math.max(worst, performance.now() - a); }
+  const avg = (Date.now() - t0) / Math.max(1, s.tick);
+  ok(avg < 4, `stress: average sim step ${avg.toFixed(2)} ms (budget 4 ms)`);
+  console.log(`  stress: ${n} troops + ${base.buildings.length} buildings, avg ${avg.toFixed(2)} ms/step, worst ${worst.toFixed(1)} ms, ${s.pct}%`);
+}
 // snapshot / restore mid-battle gives the same end
 {
   const { s, base, army, inputs } = attack(6, 777);

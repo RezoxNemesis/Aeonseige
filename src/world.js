@@ -13,6 +13,8 @@ export const BIOMES = {
   desert: { g1: 0xc9964f, g2: 0xe0b46a, dry: 0xb3753e, sand: 0xf0cf8f, top: 0x2a2350, mid: 0xc2715a, hor: 0xffa860, low: 0xff8a50, fog: 0xf2a47a, lo: 0xe86a40, hi: 0xffd08a, sun: 0xffc890, sunI: 3.0, hemiS: 0xffc0a0, hemiG: 0xd08040 },
   jungle: { g1: 0x18421a, g2: 0x2f6a26, dry: 0x4a5a22, sand: 0x6b6a40, top: 0x1c2a33, mid: 0x4f6a6a, hor: 0x9fb7a8, low: 0x7f9a8a, fog: 0x8aa59a, lo: 0x6a8a84, hi: 0xc8d8cc, sun: 0xd8e8d0, sunI: 1.6, hemiS: 0x9fc0c0, hemiG: 0x4a6a40, weather: 'rain' },
   frost: { g1: 0xdfe9f2, g2: 0xf4f8fb, dry: 0xb8cadb, sand: 0xc9d8e6, top: 0x1a2a55, mid: 0x6f8fc8, hor: 0xd8e8ff, low: 0xb8cff0, fog: 0xc8d8f0, lo: 0x9fb8e0, hi: 0xf0f6ff, sun: 0xe8f0ff, sunI: 2.4, hemiS: 0xc8d8ff, hemiG: 0x8fa8c8, weather: 'snow' },
+  dusk: { g1: 0x3c6a22, g2: 0x6a8c2c, dry: 0x8f7f3c, sand: 0xc89a70, top: 0x1a1d4a, mid: 0x7a55a0, hor: 0xff9a6a, low: 0xe8785c, fog: 0xd08c8c, lo: 0xc8707c, hi: 0xffcca4, sun: 0xffb080, sunI: 2.3, hemiS: 0xb0a0f0, hemiG: 0xd08a60 },
+  night: { g1: 0x2c6a3a, g2: 0x4a8a4a, dry: 0x4f6a40, sand: 0x8a90a8, top: 0x040820, mid: 0x14205a, hor: 0x3a52a0, low: 0x22347a, fog: 0x26386a, lo: 0x12285a, hi: 0x5a80c8, sun: 0xb8ccff, sunI: 1.9, hemiS: 0x8aa4ff, hemiG: 0x3a4870, weather: 'fireflies' },
   heart: { g1: 0x3a2a6a, g2: 0x5a3f9a, dry: 0x2a6a7a, sand: 0x8f7fd0, top: 0x05061a, mid: 0x2a1a5a, hor: 0x8a5ad0, low: 0x5a2fa0, fog: 0x4a3a8a, lo: 0x5a3fb0, hi: 0xc9a2ff, sun: 0xd8c8ff, sunI: 2.0, hemiS: 0x9f8fff, hemiG: 0x3a2a7a, weather: 'motes' },
 };
 
@@ -279,14 +281,15 @@ export class World {
   setWeather(kind) {
     if (this.weather) { this.scene.remove(this.weather); this.weather = null; }
     if (!kind) return;
-    const N = kind === 'rain' ? 2500 : kind === 'snow' ? 1800 : 700;
+    const ff = kind === 'fireflies'; if (ff) kind = 'motes';
+    const N = ff ? 260 : kind === 'rain' ? 2500 : kind === 'snow' ? 1800 : 700;
     const pos = new Float32Array(N * 3), seed = new Float32Array(N);
     for (let i = 0; i < N; i++) { pos[i * 3] = (Math.random() - 0.5) * 70; pos[i * 3 + 1] = Math.random() * 30; pos[i * 3 + 2] = (Math.random() - 0.5) * 70; seed[i] = Math.random(); }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('seed', new THREE.BufferAttribute(seed, 1));
-    const fall = kind === 'rain' ? 22.0 : kind === 'snow' ? 1.6 : -0.6;
-    const col = kind === 'rain' ? 'vec3(0.75,0.85,0.95)' : kind === 'snow' ? 'vec3(1.0)' : 'vec3(0.8,0.7,1.0)';
+    const fall = ff ? -0.12 : kind === 'rain' ? 22.0 : kind === 'snow' ? 1.6 : -0.6;
+    const col = ff ? 'vec3(1.0,0.92,0.45)' : kind === 'rain' ? 'vec3(0.75,0.85,0.95)' : kind === 'snow' ? 'vec3(1.0)' : 'vec3(0.8,0.7,1.0)';
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: kind === 'motes' ? THREE.AdditiveBlending : THREE.NormalBlending,
       uniforms: { uTime: ENV.time, uScale: { value: this.pointScale || 300 } },

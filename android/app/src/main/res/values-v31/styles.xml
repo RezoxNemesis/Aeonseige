@@ -1,0 +1,8 @@
+<resources>
+  <style name="GameTheme" parent="android:Theme.Material.NoActionBar.Fullscreen">
+    <item name="android:windowBackground">@drawable/splash</item>
+    <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    <item name="android:windowSplashScreenBackground">#0e1626</item>
+    <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+  </style>
+</resources>

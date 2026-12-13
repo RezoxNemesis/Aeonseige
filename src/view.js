@@ -1,7 +1,7 @@
 // Draws a base (home or enemy) and a battle on top of it.
 import * as THREE from '../vendor/three.js';
 import { BUILDINGS, TROOPS, HEROES, POWERS, GRID } from './data.js';
-import { buildingModel, TroopRig, Walls, CLAN_COLORS, C } from './models.js';
+import { buildingModel, TroopRig, Blobs, Walls, CLAN_COLORS, C } from './models.js';
 import { Particles, Debris, Bolts, Projectiles, Bars, ringMesh } from './fx.js';
 
 export const OFF = -GRID / 2; // tile -> world offset
@@ -76,6 +76,19 @@ export class BaseView {
     this.refreshWalls();
     this.scatter(records);
     this.byIndex = new Map(this.items.map((it) => [it.i, it]));
+    this.shadowLod();
+  }
+  // Shadow level of detail: below High, small parts (lamps, flags, gems, trim) do not cast shadows,
+  // which roughly halves the shadow pass on a full base without changing how it looks from play distance.
+  shadowLod() {
+    if (this.world.quality === 'high') return;
+    const minR = this.world.quality === 'low' ? 1.2 : 0.55;
+    for (const it of this.items) it.group.traverse((m) => {
+      if (!m.isMesh || !m.castShadow || !m.geometry) return;
+      if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+      const sc = Math.max(m.scale.x, m.scale.y, m.scale.z) * Math.max(it.group.scale.x, 1);
+      if (m.geometry.boundingSphere.radius * sc < minR) m.castShadow = false;
+    });
   }
   // grass tufts and flowers on every free tile
   scatter(records) {
@@ -504,6 +517,8 @@ export class TroopView {
   sync(s, dt, t, camera, fx) {
     camQ.copy(camera.quaternion);
     for (const r of Object.values(this.rigs)) r.begin();
+    const blobs = TroopRig.shadows ? null : (this.blobs ||= new Blobs(this.scene));
+    blobs?.begin();
     for (const tr of s.troops) {
       let st = this.state.get(tr.id);
       const x = tr.x + OFF, z = tr.z + OFF;
@@ -519,6 +534,7 @@ export class TroopView {
       const sc = tr.boss ? 1.9 : tr.hero ? 1.3 : tr.type === 'wisp' ? 0.9 : 1.05;
       const spin = tr.whirlT > 0 ? t * 18 : 0;
       this.rig(tr.type, st.variant).push(x, tr.y + bob, z, tr.face + spin, tr.moving ? st.walk : 0, atk, t + tr.id, sc);
+      if (blobs && !tr.hidden) blobs.push(x, z, (tr.boss ? 2.6 : tr.hero ? 1.3 : tr.type === 'colossus' || tr.type === 'ram' ? 1.4 : 0.85) * (tr.air ? 0.7 : 1));
       const top = tr.boss ? 4.4 : tr.hero ? 1.9 : tr.type === 'colossus' || tr.type === 'ram' ? 1.9 : tr.air ? 0.6 : 1.15;
       if (tr.hp < tr.maxHp || tr.hero || tr.boss) this.bars.push(x, tr.y + top, z, tr.boss ? 2.4 : tr.hero ? 0.9 : tr.type === 'colossus' ? 0.9 : 0.5, tr.hp / tr.maxHp, tr.hero ? 0xf2c14e : tr.team === 'def' ? 0xff6a5a : 0x7fe08a, camQ);
       if (tr.hero && tr.team === 'atk' && fx && Math.random() < dt * 4) { const c = new THREE.Color(d.color); fx.add({ x, y: 0.1, z, vx: 0, vy: 0.4, vz: 0, life: 0.6, size: 0.25, color: [c.r, c.g, c.b], alpha: 0.6 }); }
@@ -533,9 +549,10 @@ export class TroopView {
       if (fx && Math.random() < dt * 10) fx.add({ x: g.x, y: g.y + 0.5, z: g.z, vx: 0, vy: 1.5, vz: 0, life: 0.6, size: 0.25, color: [0.85, 0.8, 1], alpha: 0.7 });
     }
     for (const r of Object.values(this.rigs)) r.end();
+    blobs?.end();
   }
   clear() {
-    this.state.clear(); this.ghosts = [];
+    this.state.clear(); this.ghosts = []; this.blobs?.begin(); this.blobs?.end();
     for (const r of Object.values(this.rigs)) { r.begin(); r.end(); }
   }
 }

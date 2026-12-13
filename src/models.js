@@ -595,7 +595,7 @@ export class TroopRig {
       const mat = p.glow || ghost ? new THREE.MeshBasicMaterial({ color: ghost ? new THREE.Color(p.col).lerp(new THREE.Color(0xc9d8ff), 0.6) : p.col, toneMapped: false, transparent: ghost, opacity: ghost ? 0.45 : 1, depthWrite: !ghost })
         : new THREE.MeshStandardMaterial({ color: p.col, roughness: p.metal ? 0.35 : 0.75, metalness: p.metal ? 0.7 : 0.05, flatShading: true });
       const m = new THREE.InstancedMesh(PART_GEO[p.g], mat, max);
-      m.castShadow = !p.glow;
+      m.castShadow = !p.glow && TroopRig.shadows;
       m.frustumCulled = false;
       m.count = 0;
       scene.add(m);
@@ -636,6 +636,24 @@ export class TroopRig {
     for (const p of this.parts) { p.mesh.count = this.n; p.mesh.instanceMatrix.needsUpdate = true; }
   }
   dispose(scene) { for (const p of this.parts) { scene.remove(p.mesh); p.mesh.dispose(); } }
+}
+TroopRig.shadows = true; // High tier: real cast shadows. Below High: soft blob shadows (one draw call for every troop).
+
+// Soft round shadows under troops, used below High so the shadow map can be cached.
+export class Blobs {
+  constructor(scene, max = 600) {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 31);
+    g.addColorStop(0, 'rgba(0,0,0,0.55)'); g.addColorStop(0.6, 'rgba(0,0,0,0.3)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    const geo = new THREE.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2);
+    this.mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, toneMapped: false }), max);
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = 1; this.mesh.count = 0;
+    scene.add(this.mesh); this.n = 0; this.max = max;
+  }
+  begin() { this.n = 0; }
+  push(x, z, r, y = 0) { if (this.n >= this.max) return; m2.makeScale(r, 1, r).setPosition(x, 0.04 + y * 0, z); this.mesh.setMatrixAt(this.n++, m2); }
+  end() { this.mesh.count = this.n; this.mesh.instanceMatrix.needsUpdate = true; }
 }
 const root = new THREE.Matrix4(), m0 = new THREE.Matrix4(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4();
 const v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), q0 = new THREE.Quaternion(), e0 = new THREE.Euler();

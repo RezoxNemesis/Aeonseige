@@ -2,16 +2,26 @@ plugins { id 'com.android.application' }
 
 android {
   namespace 'com.rezox.aeon'
-  compileSdk 34
+  compileSdk 36
   defaultConfig {
     applicationId 'com.rezox.aeon'
     minSdk 24
-    targetSdk 34
+    targetSdk 36
     versionCode = Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER') ?: '1')
     versionName "1.0.${System.getenv('GITHUB_RUN_NUMBER') ?: '0'}"
   }
   signingConfigs {
-    // Fixed key kept in the repo so every build installs as an update over the last one.
+    // Store release: the upload key lives only in GitHub Secrets (AEON_KEYSTORE_B64, AEON_KEY_PASS).
+    store {
+      def ks = System.getenv('AEON_KEYSTORE_FILE')
+      if (ks) {
+        storeFile file(ks)
+        storePassword System.getenv('AEON_KEY_PASS')
+        keyAlias 'aeonupload'
+        keyPassword System.getenv('AEON_KEY_PASS')
+      }
+    }
+    // Test builds: a public development key so each test APK installs over the last one. Never use for the Play Store.
     shared {
       storeFile file('../aeon-release.keystore')
       storePassword 'aeonsiege42'
@@ -22,12 +32,12 @@ android {
   buildTypes {
     release {
       minifyEnabled false
-      signingConfig signingConfigs.shared
+      signingConfig System.getenv('AEON_KEYSTORE_FILE') ? signingConfigs.store : signingConfigs.shared
     }
   }
   compileOptions {
     sourceCompatibility JavaVersion.VERSION_17
     targetCompatibility JavaVersion.VERSION_17
   }
-  aaptOptions { noCompress 'html' }
+  androidResources { noCompress 'html' }
 }

@@ -168,7 +168,7 @@ export function installFourD(G) {
   };
   G.photoShoot = function () {
     // render now and copy straight away (the drawing buffer is cleared after the frame)
-    this.renderer.render(this.scene, this.camera);
+    if (this.post) this.post.render(this.scene, this.camera); else this.renderer.render(this.scene, this.camera);
     const src = this.canvas;
     const c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
     const ctx = c.getContext('2d');
