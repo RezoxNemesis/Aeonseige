@@ -59,6 +59,8 @@ export const BUILDINGS = {
   spring: { name: 'Spring Trap', size: 1, cat: 'trap', hp: L(1, 1, 1, 1), cost: cost(2000, 2.2, 4, 'sun'), time: L(0, 30, 120, 300), trigger: 1.0, launch: L(10, 12, 15, 18), desc: 'Flings ground troops off the island. Holds up to its limit of army room.' },
   amine: { name: 'Aether Mine', size: 1, cat: 'trap', hp: L(1, 1, 1, 1), cost: cost(400, 2.4, 4, 'sun'), time: L(0, 20, 90, 240), trigger: 1.4, dmg: geo(90, 1.35, 4), splash: 2.4, ground: true, desc: 'A buried aether charge. Bursts when ground troops step close.' },
   airbomb: { name: 'Sky Mine', size: 1, cat: 'trap', hp: L(1, 1, 1, 1), cost: cost(4000, 2.2, 4, 'sun'), time: L(0, 60, 180, 420), trigger: 4, dmg: geo(110, 1.35, 4), splash: 3, air: true, desc: 'Floats unseen and bursts among flying troops.' },
+  // story bosses
+  anchor: { name: 'Anchor Stone', size: 2, cat: 'boss', hp: L(4200), cost: L([0, 'sun']), time: L(0), desc: 'Holds the Rewinding Citadel to its past. While any Anchor stands, the citadel heals back to how it was eight seconds before.' },
   // obstacles on your own island (clear them for shards)
   tree: { name: 'Old Tree', size: 2, cat: 'obstacle', hp: L(1), cost: L([300, 'sun']), time: L(10), desc: 'Clear it to make room. Sometimes hides Chrono Shards.' },
   rock: { name: 'Boulder', size: 2, cat: 'obstacle', hp: L(1), cost: L([500, 'aether']), time: L(15), desc: 'Clear it to make room. Sometimes hides Chrono Shards.' },
@@ -93,6 +95,7 @@ export const LIMITS = {
   spring: { count: C10(0, 0, 1, 2, 3, 4, 4, 5, 6, 6), max: C10(0, 0, 1, 1, 2, 2, 3, 3, 4, 4) },
   amine: { count: C10(0, 1, 2, 3, 4, 5, 6, 6, 7, 8), max: C10(0, 1, 1, 2, 2, 3, 3, 4, 4, 4) },
   airbomb: { count: C10(0, 0, 0, 1, 2, 2, 3, 3, 4, 4), max: C10(0, 0, 0, 1, 1, 2, 2, 3, 4, 4) },
+  anchor: { count: C10(0, 0, 0, 0, 0, 0, 0, 0, 0, 0), max: C10(1, 1, 1, 1, 1, 1, 1, 1, 1, 1) },
   tree: { count: C10(99, 99, 99, 99, 99, 99, 99, 99, 99, 99), max: C10(1, 1, 1, 1, 1, 1, 1, 1, 1, 1) },
   rock: { count: C10(99, 99, 99, 99, 99, 99, 99, 99, 99, 99), max: C10(1, 1, 1, 1, 1, 1, 1, 1, 1, 1) },
 };
@@ -115,9 +118,11 @@ export const TROOPS = {
   wisp: T({ name: 'Wisp', space: 0, gate: 99, cost: 0, time: 0, hp: geo(60, 1.2, 8), dmg: geo(16, 1.2, 8), rate: 0.8, range: 0.7, speed: 3.8, air: false, target: 'any', color: 0xc9a2ff, life: 14, desc: 'A spark of woven time. It fades after a while.' }),
   ram: T({ name: 'Siege Ram', space: 10, gate: 7, cost: 900, time: 45, hp: geo(2600, 1.18, 8), dmg: geo(260, 1.2, 8), wallMul: 3, rate: 1.6, range: 1.3, speed: 1.8, air: false, target: 'core', color: 0x7a5a3a, desc: 'A rolling battering ram. It drives straight at the Aeon Core and smashes walls in the way.' }),
   aegis: T({ name: 'Aegis', space: 6, gate: 8, cost: 600, time: 28, hp: geo(1500, 1.18, 8), dmg: geo(35, 1.2, 8), rate: 1.4, range: 1.0, speed: 2.0, air: false, target: 'any', aura: 3.5, shield: 0.3, color: 0xd9c27a, desc: 'Raises a shield dome. Troops near it take 30% less damage.' }),
+  king: T({ name: 'The Still King', space: 0, gate: 99, cost: 0, time: 0, hp: geo(18000, 1, 8), dmg: geo(190, 1, 8), rate: 1.5, range: 1.8, aoe: 2.6, speed: 1.9, air: false, target: 'any', color: 0xc9d8ff, desc: 'The last Timekeeper\'s student, who would stop every clock.' }),
   hawk: T({ name: 'Storm Hawk', space: 5, gate: 9, cost: 520, time: 22, hp: geo(400, 1.2, 8), dmg: geo(85, 1.2, 8), rate: 1.6, range: 2.4, speed: 4.4, air: true, target: 'defence', proj: 'bolt', color: 0x2fa8ff, desc: 'A fast mechanical hawk that dives only at defences.' }),
 };
 export const ARMY_TROOPS = Object.keys(TROOPS).filter((k) => TROOPS[k].gate < 99);
+export const SWIFT_TIME = 90;
 
 // ---------------------------------------------------------------- heroes (10 levels via their altar)
 export const HEROES = {

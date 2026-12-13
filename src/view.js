@@ -41,6 +41,22 @@ export class BaseView {
       this.scene.add(g);
       const it = { i, rec: r, group: g, anim: g.userData.anim, size, type: r.type, stage: 0, smokeT: Math.random(), recoil: 0, flash: 0, dead: false, trap: BUILDINGS[r.type].cat === 'trap' };
       if (it.trap && opts.battle) g.visible = false;
+      if (r.type === 'core' && opts.boss === 'crawler') {
+        // the Crawling Keep stands on four iron legs
+        it.legs = [];
+        for (let k = 0; k < 4; k++) {
+          const leg = new THREE.Group();
+          const a = k * Math.PI / 2 + Math.PI / 4;
+          leg.position.set(Math.cos(a) * 2.1, 0, Math.sin(a) * 2.1);
+          const upper = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.6, 0.35), new THREE.MeshStandardMaterial({ color: 0x3a3d45, metalness: 0.7, roughness: 0.4 }));
+          upper.position.y = 0.8; leg.add(upper);
+          const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.5, 0.25, 8), new THREE.MeshStandardMaterial({ color: 0x8a5a2b, metalness: 0.6, roughness: 0.5 }));
+          foot.position.y = 0.1; leg.add(foot);
+          g.add(leg); it.legs.push(leg);
+        }
+        g.children.forEach((c) => { if (!it.legs.includes(c)) c.position.y += 1.2; });
+        g.userData.height += 1.2;
+      }
       if (BUILDINGS[r.type].cat === 'defence') {
         it.ring = ringMesh(0x6ff6e6, size / 2 + 0.25, { inner: 0.9 });
         it.ring.position.set(g.position.x, 0.06, g.position.z);
@@ -160,6 +176,12 @@ export class BaseView {
       it.recoil = Math.max(0, it.recoil - dt * 4);
       it.flash = Math.max(0, it.flash - dt * 3);
       if (it.anim.turret && !b.frozen) it.anim.turret.rotation.y = b.aim;
+      if (b.mover) {
+        it.group.position.x = b.cx + OFF; it.group.position.z = b.cz + OFF;
+        it.group.rotation.y = b.aim;
+        if (it.legs) it.legs.forEach((l, k) => { l.rotation.x = Math.sin(t * 3 + k * Math.PI / 2) * 0.35; l.position.y = Math.max(0, Math.sin(t * 3 + k * Math.PI / 2)) * 0.3; });
+        if (Math.random() < dt * 6) this.smoke.add({ x: it.group.position.x + (Math.random() - 0.5) * 3, y: 0.2, z: it.group.position.z + (Math.random() - 0.5) * 3, vx: 0, vy: 0.4, vz: 0, life: 1.2, size: 0.8, grow: 1.5, color: [0.75, 0.6, 0.42], alpha: 0.5 });
+      }
       if (!b.frozen || !this.frozenAnim) this.animate(b.frozen ? 0 : dt, b.frozen ? it.frozenT ?? t : t, it, b);
       if (!b.frozen) it.frozenT = t;
       if (d.cat === 'defence') this.reload(it, d.rate ? Math.min(1, 1 - Math.max(0, b.cool) / d.rate) : 1, t, b.frozen);
@@ -339,6 +361,22 @@ export class BaseView {
         A?.boom(0.5);
         break;
       }
+      case 'rewindbase': {
+        for (const it of this.items) if (!it.dead && !it.trap) for (let k = 0; k < 4; k++) this.fx.add({ x: it.group.position.x + (Math.random() - 0.5) * it.size, y: 0.3, z: it.group.position.z + (Math.random() - 0.5) * it.size, vx: 0, vy: 2.5, vz: 0, life: 0.9, size: 0.35, color: [0.75, 0.55, 1] });
+        A?.power('rewind');
+        this.onBossEvent?.(ev);
+        break;
+      }
+      case 'phase2': {
+        for (let k = 0; k < 120; k++) { const a = (k / 120) * Math.PI * 2; this.fx.add({ x: Math.cos(a) * 0.5, y: 0.5, z: Math.sin(a) * 0.5, vx: Math.cos(a) * 14, vy: 1, vz: Math.sin(a) * 14, life: 1.0, size: 0.6, color: [0.8, 0.9, 1] }); }
+        this.dust(0, 0, 6, 40);
+        this.shake = Math.max(this.shake, 1);
+        A?.collapse(4); A?.power('stasis');
+        this.onBossEvent?.(ev);
+        break;
+      }
+      case 'slam': { const x = ev.x + OFF, z = ev.z + OFF; for (let k = 0; k < 24; k++) { const a = (k / 24) * 6.28; this.fx.add({ x, y: 0.2, z, vx: Math.cos(a) * 6, vy: 0.3, vz: Math.sin(a) * 6, life: 0.4, size: 0.4, color: [0.8, 0.9, 1] }); } this.dust(x, z, 2, 6); this.shake = Math.max(this.shake, 0.3); A?.boom(0.6); break; }
+      case 'bossdown': { const t = troopView?.pos(ev.id); if (t) { this.fx.burst(t.x, 1.5, t.z, 80, { speed: 8, life: 1.2, size: 0.6, color: [0.85, 0.92, 1] }); this.dust(t.x, t.z, 4, 30); } this.shake = 1; A?.collapse(4); this.onBossEvent?.(ev); break; }
       case 'clash': if (Math.random() < 0.5) { const t = troopView?.pos(ev.id); if (t) this.fx.burst(t.x + Math.sin(t.face) * 0.4, 0.5, t.z + Math.cos(t.face) * 0.4, 3, { speed: 1.5, life: 0.2, size: 0.15, color: [1, 0.9, 0.6] }); A?.hit(); } break;
       case 'strike': { const b = s.buildings[ev.b]; const t = troopView?.pos(ev.id); if (b && t && Math.random() < 0.6) this.fx.burst(t.x + Math.sin(t.face) * 0.5, 0.5, t.z + Math.cos(t.face) * 0.5, 3, { speed: 1.5, life: 0.2, size: 0.15, color: [1, 0.9, 0.6] }); A?.hit(); break; }
     }
@@ -434,7 +472,7 @@ export class TroopView {
       let st = this.state.get(tr.id);
       const x = tr.x + OFF, z = tr.z + OFF;
       if (!st) { st = { walk: 0, x, z, face: tr.face, type: tr.type, y: tr.y, variant: '' }; this.state.set(tr.id, st); }
-      st.variant = tr.echo || tr.hidden ? 'ghost' : tr.team === 'def' && !tr.hero ? 'def' : '';
+      st.variant = tr.echo || tr.hidden ? 'ghost' : tr.team === 'def' && !tr.hero && !tr.boss ? 'def' : '';
       const moved = Math.hypot(x - st.x, z - st.z);
       st.walk += moved * ((TROOPS[tr.type]?.space ?? 3) >= 5 ? 3 : 7);
       st.x = x; st.z = z; st.face = tr.face; st.y = tr.y; st.type = tr.type;
@@ -442,11 +480,11 @@ export class TroopView {
       const d = TROOPS[tr.type] || HEROES[tr.type];
       const atk = tr.attacking ? Math.max(0, Math.min(1, 1 - tr.cool / d.rate)) : 0;
       const bob = tr.air ? Math.sin(t * 2 + tr.id) * 0.15 : 0;
-      const sc = tr.hero ? 1.3 : tr.type === 'wisp' ? 0.9 : 1.05;
+      const sc = tr.boss ? 1.9 : tr.hero ? 1.3 : tr.type === 'wisp' ? 0.9 : 1.05;
       const spin = tr.whirlT > 0 ? t * 18 : 0;
       this.rig(tr.type, st.variant).push(x, tr.y + bob, z, tr.face + spin, tr.moving ? st.walk : 0, atk, t + tr.id, sc);
-      const top = tr.hero ? 1.9 : tr.type === 'colossus' || tr.type === 'ram' ? 1.9 : tr.air ? 0.6 : 1.15;
-      if (tr.hp < tr.maxHp || tr.hero) this.bars.push(x, tr.y + top, z, tr.hero ? 0.9 : tr.type === 'colossus' ? 0.9 : 0.5, tr.hp / tr.maxHp, tr.hero ? 0xf2c14e : tr.team === 'def' ? 0xff6a5a : 0x7fe08a, camQ);
+      const top = tr.boss ? 4.4 : tr.hero ? 1.9 : tr.type === 'colossus' || tr.type === 'ram' ? 1.9 : tr.air ? 0.6 : 1.15;
+      if (tr.hp < tr.maxHp || tr.hero || tr.boss) this.bars.push(x, tr.y + top, z, tr.boss ? 2.4 : tr.hero ? 0.9 : tr.type === 'colossus' ? 0.9 : 0.5, tr.hp / tr.maxHp, tr.hero ? 0xf2c14e : tr.team === 'def' ? 0xff6a5a : 0x7fe08a, camQ);
       if (tr.hero && tr.team === 'atk' && fx && Math.random() < dt * 4) { const c = new THREE.Color(d.color); fx.add({ x, y: 0.1, z, vx: 0, vy: 0.4, vz: 0, life: 0.6, size: 0.25, color: [c.r, c.g, c.b], alpha: 0.6 }); }
       if (tr.hasted && fx && Math.random() < dt * 10) fx.add({ x, y: 0.3, z, vx: 0, vy: 0.6, vz: 0, life: 0.4, size: 0.2, color: [1, 0.4, 0.8] });
       if (tr.slowed && fx && Math.random() < dt * 4) fx.add({ x, y: 0.8, z, vx: 0, vy: 0.2, vz: 0, life: 0.6, size: 0.2, color: [0.8, 0.6, 1] });

@@ -94,7 +94,7 @@ You are a young **Chronarch**. You can see every battle from outside time: from 
 | Milestone | What's in it |
 |---|---|
 | **M1 — Content & systems** (done) | Aeon Core 1–10. Ember Beam (heat-ramping beam), Hydra Spire (3 targets), Time Bastion (erases a troop's last 3 s). Spring Trap, Aether Mine, Sky Mine (hidden). 3 heroes: Kairo (Hourglass freeze), Valka (Crimson Whirl), Gearhawk (Clockwork Volley); they defend their altars. 5 troops: Phantom (stealth), Weaver (summons wisps), Siege Ram, Aegis (shield aura), Storm Hawk. 3 powers: Gravity Well, Echo, Fast-Forward. Laboratory research (troops 1–8, powers 1–5). Clan Keep reinforcements and defending garrison. Obstacles that hide shards. An island that grows with the Core. Save v2 with migration. Automated tests (`node tests/run.mjs`). |
-| **M2 — Story** | 3 acts, 30+ islands, biomes, characters with portraits and dialogue, boss mechanics, play-based tutorial. |
+| **M2 — Story** (done) | 3 acts, 30+ islands, biomes, characters with portraits and dialogue, boss mechanics, play-based tutorial. |
 | **M3 — 4th dimension** | Timeline event icons, Time Echo mode, cinematic auto-camera, photo mode, clip export, smarter AI, richer destruction, hit-stop, Core slow-mo, highlight reel. |
 | **M4 — Progression & UI** | Quests, achievements, season track, leagues, shields, base editor with layouts, new screens, music and sound expansion, Hindi option. |
 | **M5 — Art & release** | Level visuals, terrain, weather and day-night, post-processing, LOD and auto tier, stress test, signing via secrets, privacy policy, store assets. |

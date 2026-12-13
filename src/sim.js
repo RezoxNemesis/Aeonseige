@@ -30,13 +30,15 @@ export function createBattle(base, army, seed = 1) {
   const buildings = list.map((b, i) => {
     const d = BUILDINGS[b.type];
     const size = d.size, trap = d.cat === 'trap';
-    if (!trap) for (let x = b.x; x < b.x + size; x++) for (let z = b.z; z < b.z + size; z++) if (x >= 0 && z >= 0 && x < GRID && z < GRID) occ[z * GRID + x] = i;
+    const mover = base.boss?.type === 'crawler' && b.type === 'core';
+    if (!trap && !mover) for (let x = b.x; x < b.x + size; x++) for (let z = b.z; z < b.z + size; z++) if (x >= 0 && z >= 0 && x < GRID && z < GRID) occ[z * GRID + x] = i;
     const hp = stat(d.hp, b.lvl);
     return {
       id: i, type: b.type, lvl: b.lvl, x: b.x, z: b.z, size, cx: b.x + size / 2, cz: b.z + size / 2,
       hp, maxHp: hp, dead: false, cool: 0, aim: (i * 1.7) % 6.28, target: -1, targets: [], burst: 0, burstT: 0, ramp: 0,
       loot: { sun: 0, aether: 0 }, taken: { sun: 0, aether: 0 }, def: d.cat === 'defence', wall: d.cat === 'wall', trap, hidden: trap,
-      frozen: false, fast: 1, hitT: 0, released: false,
+      frozen: false, fast: 1, hitT: 0, released: false, hh: [hp],
+      mover: mover ? { r: base.boss.r || 4.5, a: 0, speed: base.boss.speed || 0.06 } : null,
     };
   });
   const pool = base.loot || { sun: 0, aether: 0 };
@@ -57,6 +59,7 @@ export function createBattle(base, army, seed = 1) {
       used: {}, abilities: {},
     },
     garrison: { ...(base.garrison || {}) }, garrisonLvl: base.garrisonLvl || 1,
+    boss: base.boss ? { ...base.boss } : null, phase2: false, limit: base.limit || BATTLE_TIME, rewT: 0,
     deployedAny: false, counted, destroyed: 0, pct: 0, stars: 0, coreDown: false, loot: { sun: 0, aether: 0 },
     ended: false, result: null,
   };
@@ -303,6 +306,7 @@ function damageBuilding(s, b, amt, src) {
   }
   if (b.hp <= 0) {
     b.hp = 0; b.dead = true;
+    if (b.type === 'core' && s.boss?.type === 'king' && !s.phase2) s.pendingPhase2 = true;
     s.events.push({ e: 'destroyed', id: b.id, type: b.type, src });
     if (!b.wall) { s.destroyed++; s.pct = Math.floor((s.destroyed / s.counted) * 100); }
     if (b.type === 'core') s.coreDown = true;
@@ -331,6 +335,7 @@ function damageUnit(s, t, amt, kind) {
   if (t.hp <= 0) {
     t.hp = 0; t.dead = true; t.deadT = s.t;
     s.events.push({ e: 'death', id: t.id, type: t.type, team: t.team, kind });
+    if (t.boss) { s.destroyed++; s.pct = Math.floor((s.destroyed / s.counted) * 100); s.events.push({ e: 'bossdown', id: t.id }); updateStars(s); }
   }
 }
 
@@ -358,7 +363,8 @@ export function step(s) {
     return;
   }
   s.battleT += dt;
-  if (s.battleT >= BATTLE_TIME) { finish(s, 'time'); return; }
+  if (s.battleT >= s.limit) { finish(s, 'time'); return; }
+  bossStep(s, dt);
 
   zonesStep(s, dt);
   const inZone = (type, x, z) => {
@@ -551,6 +557,50 @@ function zonesStep(s, dt) {
   s.zones = s.zones.filter((z) => z.t < z.dur);
 }
 
+// ---------------------------------------------------------------- story bosses
+function bossStep(s, dt) {
+  const B = s.boss;
+  if (!B) return;
+  if (B.type === 'crawler') {
+    // the Crawling Keep: its Core walks a slow circle round the courtyard
+    const core = s.buildings.find((b) => b.mover);
+    if (core && !core.dead) {
+      const m = core.mover;
+      m.a += m.speed * dt;
+      core.cx = GRID / 2 + Math.cos(m.a) * m.r; core.cz = GRID / 2 + Math.sin(m.a) * m.r;
+      core.x = core.cx - core.size / 2; core.z = core.cz - core.size / 2;
+      core.aim = -m.a;
+      if (s.tick % 45 === 0) for (const t of s.troops) if (!t.dead && t.target === core.id) { t.path = null; t.target = -1; }
+      // anything it walks into gets crushed
+      if (s.tick % 15 === 0) for (const t of s.troops) if (!t.dead && t.team === 'atk' && !t.air && distToB(core, t.x, t.z) < 0.2) damageUnit(s, t, 120, 'crush');
+    }
+  }
+  if (B.type === 'rewinder') {
+    if (s.tick % HIST_EVERY === 0) for (const b of s.buildings) if (!b.dead) { b.hh.push(b.hp); if (b.hh.length > 17) b.hh.shift(); }
+    s.rewT += dt;
+    if (s.rewT >= 20) {
+      s.rewT = 0;
+      if (s.buildings.some((b) => b.type === 'anchor' && !b.dead)) {
+        let n = 0;
+        for (const b of s.buildings) if (!b.dead && b.type !== 'anchor' && b.hh[0] > b.hp) { b.hp = Math.min(b.maxHp, b.hh[0]); n++; }
+        s.events.push({ e: 'rewindbase', n });
+      }
+    }
+  }
+  if (B.type === 'king' && s.pendingPhase2 && !s.phase2) {
+    // the Core falls, the King comes out, and time runs backwards around him
+    s.phase2 = true; s.pendingPhase2 = false;
+    const C = GRID / 2;
+    const k = spawnUnit(s, 'king', 'def', C, C, 1, { home: -1, boss: true });
+    s.counted++;
+    let revived = 0;
+    for (const b of s.buildings) if (b.dead && b.def && Math.hypot(b.cx - C, b.cz - C) <= 9) { b.dead = false; b.hp = b.maxHp * 0.5; s.destroyed--; revived++; }
+    s.pct = Math.floor((s.destroyed / s.counted) * 100);
+    for (const t of s.troops) if (!t.dead && t.team === 'atk') t.stunT = 2;
+    s.events.push({ e: 'phase2', id: k.id, revived });
+  }
+}
+
 // Time Bastion: throw a troop back to where it stood seconds ago
 function eraseHit(s, t, dmg) {
   const k = 0;
@@ -570,6 +620,7 @@ function unitStep(s, t, alive, dt, inZone) {
   // temporary units fade away
   if (t.life) { t.life -= dt; if (t.life <= 0) { t.dead = true; t.deadT = s.t; s.events.push({ e: 'fade', id: t.id }); return; } }
   if (t.whirlT > 0) t.whirlT -= dt;
+  if (t.stunT > 0) { t.stunT -= dt; t.moving = false; t.attacking = false; return; }
   if (d.stealth) { t.seenT -= dt; t.hidden = t.seenT <= 0; }
   t.hasted = !!inZone('haste', t.x, t.z);
   const ff = t.team === 'atk' && inZone('fastfwd', t.x, t.z);
@@ -632,7 +683,7 @@ function unitStep(s, t, alive, dt, inZone) {
   const canHit = (o) => !o.dead && o.team === foeTeam && !o.hidden && (!o.air || d.proj || d.air);
   if (!foe || !canHit(foe)) {
     foe = null;
-    const aggro = t.team === 'def' ? (t.hero ? 7 : 9) : Math.max(2.5, d.range + 1);
+    const aggro = t.team === 'def' ? (t.boss ? 40 : t.hero ? 7 : 9) : Math.max(2.5, d.range + 1);
     let bd = aggro;
     for (const o of alive) {
       if (!canHit(o)) continue;
@@ -643,7 +694,7 @@ function unitStep(s, t, alive, dt, inZone) {
   }
   if (t.team === 'def') {
     // leash: heroes and garrison don't wander far from home
-    const home = t.home >= 0 ? s.buildings[t.home] : null;
+    const home = t.home >= 0 && t.home !== undefined ? s.buildings[t.home] : null;
     if (foe && home && Math.hypot(foe.x - home.cx, foe.z - home.cz) > 11) { foe = null; t.foe = -1; }
     if (!foe) {
       t.attacking = false;
@@ -664,6 +715,9 @@ function unitStep(s, t, alive, dt, inZone) {
         if (d.proj) {
           s.projs.push({ id: s.nextId++, kind: d.proj, x: t.x, y: t.y + 1, z: t.z, sx: t.x, sy: t.y + 1, sz: t.z, tx: foe.x, ty: foe.y + 0.6, tz: foe.z, target: foe.id, speed: 18, dmg, t: 0, from: t.id, atkShot: t.team === 'atk' });
           s.events.push({ e: 'tshot', id: t.id, kind: d.proj });
+        } else if (d.aoe) {
+          for (const o of alive) if (!o.dead && o.team === foeTeam && Math.hypot(o.x - foe.x, o.z - foe.z) <= d.aoe) damageUnit(s, o, dmg, 'slam');
+          s.events.push({ e: 'slam', id: t.id, x: foe.x, z: foe.z });
         } else { damageUnit(s, foe, dmg, 'melee'); s.events.push({ e: 'clash', id: t.id, foe: foe.id }); }
       }
     } else { t.attacking = false; moveTo(t, foe.x, foe.z, spd); }

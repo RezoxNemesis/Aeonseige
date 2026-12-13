@@ -342,6 +342,15 @@ export function buildingModel(type, lvl = 1, clan = 0) {
       }
       break;
     }
+    case 'anchor': {
+      k.box(C.stoneDark, [0, 0.2, 0], [1.8, 0.4, 1.8]);
+      k.add(new THREE.OctahedronGeometry(1, 0), 0x9a6bff, [0, 2.0, 0], [0, 0.4, 0], [0.55, 1.6, 0.55], { mat: 'glow' });
+      for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.4; k.box(C.iron, [Math.sin(a) * 0.75, 1.0, Math.cos(a) * 0.75], [0.08, 1.8, 0.08], [Math.cos(a) * 0.35, 0, -Math.sin(a) * 0.35], { mat: 'metal' }); }
+      anim.clock = [];
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.04, 6, 32), new THREE.MeshBasicMaterial({ color: 0xc9a2ff, toneMapped: false, transparent: true, opacity: 0.8 }));
+      ring.position.y = 2; g.add(ring); anim.clock.push(ring);
+      h = 3.8; break;
+    }
     case 'spring': {
       k.cyl(C.iron, [0, 0.04, 0], 0.4, 0.08, 10, [0, 0, 0], { mat: 'metal' });
       k.box(C.wood, [0, 0.1, 0], [0.7, 0.05, 0.7]);
@@ -473,6 +482,18 @@ export const RIGS = {
     { g: 'sph', col: 0x9ff8ff, p: [-0.1, 0.05, 0.3], s: [0.04, 0.04, 0.04], glow: 1 },
     { g: 'oct', col: 0x5ff0ff, p: [0.42, 0, 0], s: [0.3, 0.04, 0.22], glow: 1, flap: 1 },
     { g: 'oct', col: 0x5ff0ff, p: [-0.42, 0, 0], s: [0.3, 0.04, 0.22], glow: 1, flap: -1 },
+  ],
+  king: (c) => [
+    { g: 'box', col: 0x8fa8c8, p: [0.2, 0.4, 0], s: [0.24, 0.8, 0.28], walk: (w) => [Math.sin(w) * 0.4, 0, 0], pivot: 0.8, metal: 1 },
+    { g: 'box', col: 0x8fa8c8, p: [-0.2, 0.4, 0], s: [0.24, 0.8, 0.28], walk: (w) => [-Math.sin(w) * 0.4, 0, 0], pivot: 0.8, metal: 1 },
+    { g: 'box', col: 0xdfe9f2, p: [0, 1.15, 0], s: [0.7, 0.8, 0.42], metal: 1 },
+    { g: 'cone', col: 0x3a4a7a, p: [0, 0.85, -0.18], s: [0.6, 1.2, 0.12], r: [0.15, 0, 0] },
+    { g: 'sph', col: 0xc9d8ff, p: [0, 1.75, 0], s: [0.22, 0.25, 0.22], metal: 1 },
+    { g: 'box', col: 0x9ff8ff, p: [0, 1.76, 0.2], s: [0.22, 0.04, 0.03], glow: 1 },
+    { g: 'cyl', col: C.gold, p: [0, 2.02, 0], s: [0.2, 0.12, 0.2], metal: 1 },
+    { g: 'tor', col: 0xc9d8ff, p: [0, 1.9, -0.25], s: [0.55, 0.55, 0.55], glow: 1, spin: 1 },
+    { g: 'box', col: 0xe8f4ff, p: [0.5, 1.2, 0.3], s: [0.1, 0.1, 1.4], metal: 1, atk: (a) => [-1.0 + a * 2.2, 0, 0], pivot: 1.2 },
+    { g: 'box', col: 0xdfe9f2, p: [-0.45, 1.3, 0], s: [0.22, 0.5, 0.22], metal: 1 },
   ],
   phantom: (c) => [
     { g: 'cone', col: 0x2a2540, p: [0, 0.35, 0], s: [0.2, 0.6, 0.2], walk: (w) => [0, 0, Math.sin(w) * 0.08] },

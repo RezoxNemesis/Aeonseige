@@ -8,6 +8,8 @@ import { buildingModel, TroopRig, CLAN_COLORS } from './models.js';
 import { createBattle, applyInput, step, canDeploy, snapshot, restore, runTo, onIsland } from './sim.js';
 import { fits, encodeBase, decodeBase } from './layout.js';
 import { CAMPAIGN, campaignBase, findRival, simulateRaid } from './content.js';
+import { ISLANDS, ACTS, CHARACTERS, biomeOf } from './story.js';
+import { PORTRAITS } from './portraits.js';
 import * as St from './state.js';
 
 const $ = (id) => document.getElementById(id);
@@ -65,6 +67,8 @@ class Game {
     this.camera.fov = w < h ? 58 : 42;
     this.camera.updateProjectionMatrix();
     for (const p of [this.view.fx, this.view.smoke]) p.mat.uniforms.uScale.value = h * this.pr * 0.9;
+    this.world.pointScale = h * this.pr * 0.9;
+    if (this.world.weather) this.world.weather.material.uniforms.uScale.value = this.world.pointScale;
   }
 
   // ------------------------------------------------------------ boot
@@ -90,7 +94,8 @@ class Game {
     $('title').classList.add('hidden');
     this.titleSpin = false;
     this.enterHome();
-    if (!this.data.welcomed) this.welcome();
+    if (!this.data.welcomed && !this.data.tutDone) this.homeTutorial();
+    else if (!this.data.welcomed) this.welcome();
     this.checkRaid();
   }
 
@@ -159,6 +164,9 @@ class Game {
     this.view.battle = false;
     this.view.setBase(this.homeRecords(), { clan: this.data.clan?.color || 0 });
     this.scaffold();
+    this.world.setBiome('meadow');
+    this.paused = false; this.cineSpin = false;
+    $('scene').classList.add('hidden');
     this.mask.visible = false;
     this.world.grid.material.uniforms.uAlpha.value = 0;
     this.world.grid.material.uniforms.uR.value = St.islandRadius();
@@ -517,6 +525,84 @@ class Game {
     $('toasts').appendChild(el);
     setTimeout(() => el.remove(), 2700);
   }
+  // ------------------------------------------------------------ tutorial (learn by playing)
+  spot(target, text, opts = {}) {
+    const el = $('spot');
+    el.classList.remove('hidden');
+    el.classList.toggle('nohole', !target);
+    el.classList.toggle('low', !!opts.low);
+    el.querySelector('p').textContent = text;
+    const place = () => {
+      if (!this.spotTarget) return;
+      let r = null;
+      if (typeof this.spotTarget === 'function') r = this.spotTarget();
+      else { const e = typeof this.spotTarget === 'string' ? document.querySelector(this.spotTarget) : this.spotTarget; if (e && e.offsetParent !== null) r = e.getBoundingClientRect(); }
+      const hole = el.querySelector('.hole'), f = el.querySelector('.finger');
+      if (!r) { hole.style.width = '0px'; f.style.display = 'none'; return; }
+      const pad = 8;
+      Object.assign(hole.style, { left: r.left - pad + 'px', top: r.top - pad + 'px', width: r.width + pad * 2 + 'px', height: r.height + pad * 2 + 'px' });
+      f.style.display = ''; f.style.left = r.left + r.width / 2 - 14 + 'px'; f.style.top = r.top + r.height + 2 + 'px';
+    };
+    this.spotTarget = target;
+    this.spotPlace = place;
+    place();
+  }
+  spotOff() { $('spot').classList.add('hidden'); this.spotTarget = null; this.spotPlace = null; }
+  runSteps(steps, done) {
+    let i = 0;
+    const go = () => {
+      if (i >= steps.length) { this.spotOff(); this.tutCheck = null; done?.(); return; }
+      const st = steps[i];
+      st.enter?.();
+      this.spot(st.target, st.text, st);
+      this.tutCheck = () => { if (st.check()) { i++; this.audio.tone(880, 0.12, 'triangle', 0.08); go(); } };
+    };
+    $('spotSkip').onclick = () => { this.data.tutDone = true; this.data.welcomed = true; St.save(); this.spotOff(); this.tutCheck = null; };
+    go();
+  }
+  homeTutorial() {
+    const d = this.data;
+    const mine = d.base.find((b) => b.type === 'mine');
+    this.playScene([
+      ['sela', 'So you are the one who sees time from the outside. Welcome to your island, Chronarch.'],
+      ['sela', 'A citadel needs Sunstone and Aether. Let me show you how to gather them, build, and fight.'],
+    ], () => {
+      mine.stored = 400; mine.last = Date.now();
+      const sun0 = d.res.sun, n0 = d.base.length, q0 = St.armySpace() + St.queueSpace();
+      const screenOfB = (b) => () => { const sz = BUILDINGS[b.type].size; const p = this.screenOf(b.x + sz / 2 + OFF, 1.2, b.z + sz / 2 + OFF); return p ? { left: p.x - 40, top: p.y - 60, width: 80, height: 80 } : null; };
+      this.runSteps([
+        { target: screenOfB(mine), text: 'Your Sunstone Mine has filled up. Tap it to collect.', check: () => d.res.sun > sun0 },
+        { target: '#btnShop', text: 'Now let\'s build. Tap Build.', check: () => this.modalKind === 'shop' },
+        { target: '[data-tab="wall"]', text: 'Open Walls. Walls slow down raiders.', check: () => !!document.querySelector('[data-build="wall"]') },
+        { target: '[data-build="wall"]', text: 'Tap the Phase Wall to place it.', check: () => !!this.placing },
+        { target: '#placeOk', text: 'Drag it where you like, then tap the tick.', check: () => d.base.length > n0 },
+        { target: '#btnArmy', text: 'Every Chronarch needs an army. Open Army.', check: () => this.modalKind === 'army', enter: () => this.finishPlacing?.(false) },
+        { target: '[data-train="sentinel"]', text: 'Summon a Sentinel. Troops take a few seconds to arrive through the Rift.', check: () => St.armySpace() + St.queueSpace() > q0 },
+        { target: '#mClose', text: 'Good. Close this, and let\'s go to war.', check: () => $('modal').classList.contains('hidden') },
+        { target: '#btnAttack', text: 'Tap Attack, then start The Shattered Path.', check: () => this.mode === 'battle' || !!document.getElementById('goCamp') },
+        { target: '#goCamp', text: 'The story begins here.', check: () => this.mode === 'battle' || !!document.querySelector('.isl') },
+        { target: '.isl.next', text: 'Island 1: Ember Landing.', check: () => this.mode === 'battle' || !!document.getElementById('goC') },
+        { target: '#goC', text: 'Attack!', check: () => this.mode === 'battle' },
+      ], () => {});
+    });
+  }
+  tutorialBattle() {
+    const s = this.sim;
+    let speed0 = this.speed;
+    const start = this.t;
+    this.runSteps([
+      { target: null, text: 'This is the scouting time. Drag one finger to pan, pinch to zoom, twist two fingers to orbit around the island.', check: () => this.t - start > 6 || this.rig.pointers.size > 0, low: true },
+      { target: '#tray .card', text: 'Pick a troop, then tap or drag on the grass outside the red zone.', check: () => s.deployedAny, low: true },
+      { target: '#speedSeg [data-s="0.25"]', text: 'Now the Chrono Lens. Tap ¼× to slow time and watch the defences reload.', check: () => this.speed !== speed0, low: true },
+      { target: '#speedSeg [data-s="1"]', text: 'Back to normal time. Send in the rest of your army!', check: () => this.speed === 1 || s.ended, low: true },
+    ], () => {
+      this.whenResult = () => this.runSteps([
+        { target: '#rWatch', text: 'Every battle is recorded. Open the Timeline to relive it from any angle.', check: () => this.mode === 'replay' || this.mode === 'home' },
+        { target: '#rSlider', text: 'Drag the timeline back and forth. Buildings come back when you rewind.', check: () => this.mode !== 'replay' || this.scrubbed, enter: () => (this.scrubbed = false) },
+        { target: '#rExit', text: 'That is the 4th dimension. Tap Done when you are ready.', check: () => this.mode === 'home' },
+      ], () => { this.data.tutDone = true; this.data.welcomed = true; St.save(); this.toast('Tutorial complete! +50 Chrono Shards', 'good'); this.data.res.shard += 50; this.refreshHud(true); });
+    });
+  }
   welcome() {
     this.modal('Welcome, ' + this.data.name, `<p class="desc" style="font-size:17px">The old world shattered into floating Shards. Clans raid each other for <b style="color:#ffe7a3">Sunstone</b> and <b style="color:#e3cfff">Aether</b>. You are a <b>Chronarch</b>. You see every battle from outside time.</p>
       <div class="kv" style="font-size:16px"><span>Build</span><div>Tap <b>Build</b> to add defences, mines and walls. Tap a building to upgrade it.</div>
@@ -651,26 +737,91 @@ class Game {
     };
     $('goFriend').onclick = () => this.friendModal();
   }
-  campaignModal() {
+  campaignModal(act) {
     const d = this.data;
-    const html = `<div class="camp">${CAMPAIGN.map((c, i) => {
+    const open = (i) => i === 0 || (d.campaign[i - 1] || 0) > 0;
+    const nextI = ISLANDS.findIndex((c, i) => !(d.campaign[i] > 0));
+    act = act || (nextI < 0 ? 3 : ISLANDS[nextI].act);
+    const stars = (a) => ISLANDS.reduce((n, c, i) => n + (c.act === a ? d.campaign[i] || 0 : 0), 0);
+    const tabs = ACTS.map((A) => { const tot = ISLANDS.filter((c) => c.act === A.id).length * 3; return `<button class="a${A.id} ${A.id === act ? 'on' : ''}" data-act="${A.id}"><b>Act ${['I', 'II', 'III'][A.id - 1]} · ${A.name}</b><small>★ ${stars(A.id)} / ${tot}</small></button>`; }).join('');
+    const nodes = ISLANDS.map((c, i) => [c, i]).filter(([c]) => c.act === act).map(([c, i]) => {
       const st = d.campaign[i] || 0;
-      const open = i === 0 || (d.campaign[i - 1] || 0) > 0;
-      const nxt = open && !st;
-      return `<button class="node ${open ? '' : 'lock'} ${nxt ? 'next' : ''}" data-c="${i}"><div class="num">${i + 1}</div><b>${c.name}</b><div class="ministars">${[0, 1, 2].map((k) => `<svg class="${k < st ? 'on' : ''}"><use href="#i-star"/></svg>`).join('')}</div><span class="sub">${ico('shard')}${c.reward[2]}</span></button>`;
-    }).join('')}</div>`;
-    this.modal('The Shattered Path', html);
-    $('mBody').querySelectorAll('[data-c]').forEach((b) => (b.onclick = () => {
-      const i = +b.dataset.c;
-      if (!(i === 0 || (d.campaign[i - 1] || 0) > 0)) return this.toast('Win the island before it first', 'err');
-      const c = CAMPAIGN[i];
-      this.modal(c.name, `<p class="desc" style="font-size:18px;font-style:italic">“${c.story}”</p><div class="kv"><span>Strength</span><div>Aeon Core ${Math.floor(c.lvl)}</div><span>First win</span><div>${ico('sun')} ${fmt(c.reward[0])} &nbsp; ${ico('aether')} ${fmt(c.reward[1])} &nbsp; ${ico('shard')} ${c.reward[2]}</div></div><div class="btns"><button class="cta" id="goC">Attack</button></div>`);
-      $('goC').onclick = () => {
-        if (!Object.values(d.army.troops).some((n) => n > 0)) return this.toast('Summon troops first', 'err');
-        const base = campaignBase(i);
-        this.startBattle({ kind: 'campaign', index: i, buildings: base.buildings, loot: base.loot, title: c.name, sub: `Island ${i + 1} of 12`, emblem: i % 8, color: (i + 1) % 6 });
-      };
+      return `<button class="isl ${open(i) ? '' : 'lock'} ${i === nextI ? 'next' : ''} ${c.boss ? 'boss' : ''}" data-c="${i}"><div class="num">${i + 1}</div><b>${c.name}</b>${c.mod ? `<span class="mod">${{ airOnly: 'Air only', noPowers: 'No powers', heroTrial: 'Heroes only', swift: '90 seconds' }[c.mod]}</span>` : c.boss ? '<span class="mod" style="color:#ff8a7a">Boss</span>' : ''}<div class="ministars">${[0, 1, 2].map((k) => `<svg class="${k < st ? 'on' : ''}"><use href="#i-star"/></svg>`).join('')}</div></button>`;
+    }).join('');
+    this.modal('The Shattered Path', `<div class="acts">${tabs}</div><p class="desc" style="margin-top:0">${ACTS[act - 1].blurb}</p><div class="path">${nodes}</div>`);
+    $('mBody').querySelectorAll('[data-act]').forEach((el) => (el.onclick = () => { this.audio.click(); this.campaignModal(+el.dataset.act); }));
+    $('mBody').querySelectorAll('[data-c]').forEach((el) => (el.onclick = () => {
+      const i = +el.dataset.c;
+      if (!open(i)) { this.audio.error(); return this.toast('Win the island before it first', 'err'); }
+      this.audio.click();
+      this.islandModal(i);
     }));
+  }
+  islandModal(i) {
+    const d = this.data, c = ISLANDS[i];
+    const who = c.intro[0][0];
+    this.modal(`${i + 1} · ${c.name}`, `<div class="islinfo"><div class="portrait">${PORTRAITS[who]}</div><div>
+      <p class="desc" style="font-size:17px;font-style:italic;margin-top:0">“${c.intro[0][1]}”</p>
+      ${c.note ? `<p class="desc" style="color:var(--teal)">${c.note}</p>` : ''}${c.boss ? `<p class="desc" style="color:#ff8a7a">Boss island.</p>` : ''}
+      <div class="kv"><span>Enemy strength</span><div>Aeon Core ${Math.floor(c.lvl)}</div><span>${d.campaign[i] ? 'Best' : 'First win'}</span><div>${d.campaign[i] ? '★'.repeat(d.campaign[i]) : `${ico('sun')} ${fmt(c.reward[0])} &nbsp; ${ico('aether')} ${fmt(c.reward[1])} &nbsp; ${ico('shard')} ${c.reward[2]}`}</div></div>
+      <div class="btns" style="justify-content:flex-start"><button class="pillbtn" id="backC">Back</button><button class="cta" id="goC">Attack</button></div></div></div>`);
+    $('backC').onclick = () => this.campaignModal(c.act);
+    $('goC').onclick = () => {
+      const army = St.battleArmy();
+      const hasAny = Object.keys(army.troops).length || Object.keys(army.heroes).length;
+      if (!hasAny && c.mod !== 'heroTrial') return this.toast('Summon troops first', 'err');
+      this.startCampaign(i);
+    };
+  }
+  startCampaign(i) {
+    const c = ISLANDS[i];
+    const base = campaignBase(i);
+    this.startBattle({ kind: 'campaign', index: i, buildings: base.buildings, loot: base.loot, garrison: base.garrison, garrisonLvl: base.garrisonLvl, boss: base.boss, limit: base.limit, mod: c.mod, biome: biomeOf(i), title: c.name, sub: `Act ${['I', 'II', 'III'][c.act - 1]} · Island ${i + 1} of ${ISLANDS.length}`, emblem: i % 8, color: (i + 1) % 6 });
+    // the intro plays over a slow flyover of the island before the fight
+    this.paused = true;
+    $('battle').classList.add('hidden');
+    this.rig.follow = () => ({ x: Math.cos(this.t * 0.15) * 3, z: Math.sin(this.t * 0.15) * 3 });
+    this.rig.set(0, 0, this.rig.want.yaw, 0.42, 34);
+    this.cineSpin = true;
+    this.playScene(c.intro, () => {
+      this.paused = false; this.cineSpin = false; this.rig.follow = null;
+      $('battle').classList.remove('hidden');
+      this.rig.set(0, 0, this.rig.want.yaw, 0.62, 40);
+      if (c.tutorial && !this.data.tutDone) this.tutorialBattle();
+    });
+  }
+  // visual-novel scene: [[who, text], ...]
+  playScene(lines, done) {
+    if (!lines || !lines.length) { done?.(); return; }
+    let k = 0, typing = null;
+    const el = $('scene');
+    el.classList.remove('hidden');
+    const show = () => {
+      const [who, text] = lines[k];
+      const C = CHARACTERS[who];
+      const box = el.querySelector('.sbox');
+      box.classList.toggle('right', who === 'you' || who === 'riven' && false);
+      $('scPor').innerHTML = PORTRAITS[who];
+      $('scPor').style.animation = 'none'; void $('scPor').offsetWidth; $('scPor').style.animation = '';
+      $('scName').textContent = C.name; $('scName').style.color = C.color;
+      $('scTitle').textContent = C.title;
+      const p = $('scText');
+      p.textContent = '';
+      let n = 0;
+      clearInterval(typing);
+      typing = setInterval(() => { n += 2; p.textContent = text.slice(0, n); if (n >= text.length) { clearInterval(typing); typing = null; } }, 22);
+      this.audio.tone(who === 'king' ? 300 : who === 'ghorran' ? 160 : 520, 0.08, 'triangle', 0.05);
+    };
+    const next = () => {
+      if (typing) { clearInterval(typing); typing = null; $('scText').textContent = lines[k][1]; return; }
+      k++;
+      if (k >= lines.length) return end();
+      show();
+    };
+    const end = () => { clearInterval(typing); el.classList.add('hidden'); el.onclick = null; $('scSkip').onclick = null; done?.(); };
+    el.onclick = (e) => { if (e.target.id !== 'scSkip') next(); };
+    $('scSkip').onclick = (e) => { e.stopPropagation(); end(); };
+    show();
   }
   friendModal() {
     const code = encodeBase(this.data.base.filter((b) => b.lvl > 0));
@@ -754,15 +905,18 @@ class Game {
     this.chips.clear();
     const d = this.data;
     const army = St.battleArmy();
-    if (opts.kind === 'friendly') army.keep = { ...army.keep };
+    if (opts.mod === 'airOnly') { for (const k of Object.keys(army.troops)) if (!TROOPS[k].air) delete army.troops[k]; army.heroes = {}; army.keep = {}; }
+    if (opts.mod === 'noPowers') army.powers = {};
+    if (opts.mod === 'heroTrial') { army.troops = {}; army.powers = {}; army.keep = {}; if (!Object.keys(army.heroes).length) army.heroes = { kairo: 4, valka: 3 }; }
+    this.world.setBiome(opts.biome || 'meadow');
     const seed = (Math.random() * 1e9) >>> 0;
-    const base = { buildings: opts.buildings.filter((b) => BUILDINGS[b.type]?.cat !== 'obstacle').map(({ type, lvl, x, z }) => ({ type, lvl: Math.max(1, lvl), x, z })), loot: opts.loot, garrison: opts.garrison || {}, garrisonLvl: opts.garrisonLvl || 1 };
+    const base = { buildings: opts.buildings.filter((b) => BUILDINGS[b.type]?.cat !== 'obstacle').map(({ type, lvl, x, z }) => ({ type, lvl: Math.max(1, lvl), x, z })), loot: opts.loot, garrison: opts.garrison || {}, garrisonLvl: opts.garrisonLvl || 1, boss: opts.boss, limit: opts.limit };
     this.sim = createBattle(base, army, seed);
-    this.rec = { base, army: JSON.parse(JSON.stringify(army)), seed, inputs: [], title: `You vs ${opts.title}`, clan: opts.color };
+    this.rec = { base, army: JSON.parse(JSON.stringify(army)), seed, inputs: [], title: `You vs ${opts.title}`, clan: opts.color, biome: opts.biome || 'meadow' };
     this.battleOpts = opts;
     this.mode = 'battle';
     this.acc = 0; this.speed = 1;
-    this.view.setBase(base.buildings, { clan: opts.color, battle: true });
+    this.view.setBase(base.buildings, { clan: opts.color, battle: true, boss: opts.boss?.type });
     this.showBoundary(false);
     this.world.grid.material.uniforms.uR.value = GRID / 2 + 0.5;
     this.view.battle = true;
@@ -935,7 +1089,7 @@ class Game {
   flash() { const f = $('flash'); f.style.opacity = 1; setTimeout(() => (f.style.opacity = 0), 150); }
   battleFrame(dt) {
     const s = this.sim;
-    if (!s.ended) {
+    if (!s.ended && !this.paused) {
       this.acc += dt * this.speed;
       let n = 0;
       while (this.acc >= TICK && n < 12) { step(s); this.flushEvents(); this.acc -= TICK; n++; }
@@ -943,7 +1097,7 @@ class Game {
     const scout = s.phase === 'scout';
     $('clock').classList.toggle('scout', scout);
     $('phase').textContent = scout ? 'Scout' : 'Battle';
-    $('timer').textContent = clock(scout ? s.scoutT : BATTLE_TIME - s.battleT);
+    $('timer').textContent = clock(scout ? s.scoutT : s.limit - s.battleT);
     $('pct').textContent = s.pct + '%';
     $('lSun').textContent = fmt(s.loot.sun);
     $('lAe').textContent = fmt(s.loot.aether);
@@ -969,7 +1123,7 @@ class Game {
       const prev = d.campaign[o.index] || 0;
       if (r.stars > prev) d.campaign[o.index] = r.stars;
       if (r.stars > 0 && prev === 0) {
-        const c = CAMPAIGN[o.index];
+        const c = ISLANDS[o.index];
         lootSun += St.gain('sun', c.reward[0]); lootAe += St.gain('aether', c.reward[1]);
         shards = c.reward[2]; d.res.shard += shards;
         msg = 'First victory bonus!';
@@ -985,12 +1139,24 @@ class Game {
     St.save();
     r.stars ? this.audio.victory() : this.audio.defeat();
     const win = r.stars > 0;
+    const firstWin = o.kind === 'campaign' && msg;
+    const showResult = () => this.resultModal(r, s, o, { lootSun, lootAe, shards, tro, msg, win });
+    if (firstWin) { $('battle').classList.add('hidden'); this.playScene(ISLANDS[o.index].outro, () => { showResult(); if (o.index === ISLANDS.length - 1) this.toast('The Aeon is free. Thank you for playing the story!', 'good'); }); }
+    else showResult();
+  }
+  resultModal(r, s, o, { lootSun, lootAe, shards, tro, msg, win }) {
     this.modal(win ? 'Victory' : 'Defeat', `<div class="result"><h1 class="${win ? 'win' : 'lose'}">${win ? 'Victory' : 'Defeat'}</h1>
       <div class="stars">${[0, 1, 2].map((k) => `<svg class="${k < r.stars ? 'on' : ''}" style="animation-delay:${k * 0.25}s"><use href="#i-star"/></svg>`).join('')}</div>
       <p class="sub" style="justify-content:center;font-size:16px">${r.pct}% destroyed${s.coreDown ? ' · Aeon Core fell' : ''}${msg ? ' · ' + msg : ''}</p>
       <div class="loot"><span>${ico('sun')}<b>${fmt(lootSun)}</b></span><span>${ico('aether')}<b>${fmt(lootAe)}</b></span>${shards ? `<span>${ico('shard')}<b>${shards}</b></span>` : ''}${o.kind === 'rival' ? `<span>${ico('#i-trophy')}<b>${tro > 0 ? '+' : ''}${tro}</b></span>` : ''}</div>
       <div class="btns"><button class="pillbtn" id="rWatch">${ico('#i-rewind')} Relive on the Timeline</button><button class="cta" id="rHome">Return home</button></div></div>`);
     $('mClose').classList.add('hidden');
+    if (o.kind === 'campaign' && ISLANDS[o.index + 1] && win) {
+      const nx = document.createElement('button'); nx.className = 'pillbtn gold'; nx.textContent = 'Next island ▸';
+      nx.onclick = () => { $('mClose').classList.remove('hidden'); this.endShown = false; this.enterHome(); this.islandModal(o.index + 1); };
+      $('mBody').querySelector('.btns').appendChild(nx);
+    }
+    if (this.whenResult) { const f = this.whenResult; this.whenResult = null; setTimeout(f, 300); }
     $('rWatch').onclick = () => { $('mClose').classList.remove('hidden'); this.startReplay(this.rec); };
     $('rHome').onclick = () => { $('mClose').classList.remove('hidden'); this.endShown = false; this.enterHome(); };
   }
@@ -1005,7 +1171,8 @@ class Game {
     this.mode = 'replay';
     this.rec = rec;
     this.mask.visible = false;
-    this.view.setBase(rec.base.buildings, { clan: rec.clan || 0 });
+    this.view.setBase(rec.base.buildings, { clan: rec.clan || 0, battle: true, boss: rec.base.boss?.type });
+    this.world.setBiome(rec.biome || 'meadow');
     this.view.battle = true; this.view._wallDead = 0;
     this.troops.clear();
     this.rStatic = createBattle(rec.base, rec.army, rec.seed).static;
@@ -1150,7 +1317,7 @@ class Game {
     $('rPlay').onclick = () => { this.rPlaying = !this.rPlaying; if (this.rPlaying && this.sim.tick >= this.rLen) this.seek(0); $('rPlay').innerHTML = ico(this.rPlaying ? '#i-pause' : '#i-play'); };
     const sl = $('rSlider');
     sl.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.scrubbing = true; });
-    sl.addEventListener('input', () => { sl.style.setProperty('--p', sl.value / 10 + '%'); this.seek((sl.value / 1000) * this.rLen); });
+    sl.addEventListener('input', () => { this.scrubbed = true; sl.style.setProperty('--p', sl.value / 10 + '%'); this.seek((sl.value / 1000) * this.rLen); });
     sl.addEventListener('change', () => (this.scrubbing = false));
     addEventListener('pointerup', () => (this.scrubbing = false));
     $('rExit').onclick = () => this.enterHome();
@@ -1208,6 +1375,8 @@ class Game {
     this.world.update(dt, this.t);
     this.rig.update(dt);
     this.updateChips();
+    if (this.tutCheck) { this.tutCheck(); this.spotPlace?.(); }
+    if (this.cineSpin) this.rig.want.yaw += dt * 0.12;
     if (!this.noRender) this.renderer.render(this.scene, this.camera);
   }
 }

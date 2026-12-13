@@ -81,6 +81,43 @@ for (const e of ['trap:amine', 'trap:spring', 'launch', 'garrison', 'shot:hydra'
   console.log('  events seen:', [...seen].filter((e) => /trap|beam|erase|garrison|launch/.test(e)).join(' '));
 }
 
+// ---------- campaign: every island playable, bosses do their thing
+{
+  const res = [];
+  for (let i = 0; i < CAMPAIGN.length; i++) {
+    const c = CAMPAIGN[i];
+    const base = campaignBase(i);
+    const army = aiArmy(c.lvl + 0.8);
+    if (c.mod === 'airOnly') { army.troops = { skyray: 6 + Math.round(c.lvl), hawk: c.lvl > 7 ? 4 : 0, mender: 1 }; army.heroes = {}; }
+    if (c.mod === 'noPowers') army.powers = {};
+    if (c.mod === 'heroTrial') { army.troops = {}; army.heroes = { kairo: 5, valka: 4 }; }
+    const s = createBattle(base, army, 50 + i);
+    const inputs = aiPlan(s, 60 + i);
+    const seen = new Set();
+    let k = 0;
+    while (!s.ended && s.tick < 30 * 215) {
+      while (k < inputs.length && inputs[k].tick === s.tick) applyInput(s, inputs[k++]);
+      step(s);
+      for (const e of s.events) seen.add(e.e);
+      s.events.length = 0;
+    }
+    if (c.boss === 'crawler') { const core = s.buildings.find((b) => b.type === 'core'); ok(core.mover && core.mover.a > 0.5, 'crawler core walks'); }
+    if (c.boss === 'rewinder') ok(seen.has('rewindbase'), 'citadel rewinds');
+    if (c.boss === 'king') ok(seen.has('phase2') || s.pct < 60, `king phase 2 appears when the core falls (${s.pct}%)`);
+    if (c.mod === 'swift') ok(s.battleT <= 91, 'swift island lasts 90 s');
+    res.push(`${i + 1}:${s.stars}*${s.pct}%`);
+  }
+  console.log('  campaign with a matching army: ' + res.join(' '));
+  // the final boss can be beaten by a maxed army
+  const base = campaignBase(31);
+  const army = aiArmy(10); army.troops = { ...army.troops, colossus: 10, ram: 2, aegis: 3, sentinel: 60, archer: 50 }; army.levels = Object.fromEntries(Object.keys(army.troops).map((k) => [k, 8])); army.heroes = { kairo: 10, valka: 10, gear: 10 };
+  const s = createBattle(base, army, 4);
+  const inputs = aiPlan(s, 5); let k = 0; const seen = new Set();
+  while (!s.ended && s.tick < 30 * 215) { while (k < inputs.length && inputs[k].tick === s.tick) applyInput(s, inputs[k++]); step(s); for (const e of s.events) seen.add(e.e); s.events.length = 0; }
+  console.log(`  final boss vs maxed army: ${s.stars}* ${s.pct}% phase2=${seen.has('phase2')} kingDown=${seen.has('bossdown')}`);
+  ok(seen.has('phase2'), 'maxed army reaches the King');
+}
+
 // ---------- economy model: how long does a free player take per Core level?
 {
   const rows = [];

@@ -5,6 +5,16 @@ import { GRID } from './data.js';
 
 export const ISLAND_R = GRID / 2 + 1.6;
 export const ENV = { time: { value: 0 } };
+const V3 = (h) => new THREE.Color().setHex(h, THREE.LinearSRGBColorSpace);
+const setL = (c, h) => c.setHex(h, THREE.LinearSRGBColorSpace);
+// each biome: ground colours, sky colours, fog, sea of clouds, light
+export const BIOMES = {
+  meadow: { g1: 0x2b5c1a, g2: 0x557f22, dry: 0x8c803a, sand: 0xc7a46b, top: 0x21285f, mid: 0x8f73b8, hor: 0xffb88c, low: 0xfa9e7a, fog: 0xf0b89a, lo: 0xf28c80, hi: 0xffe1b8, sun: 0xffd9b0, sunI: 2.6, hemiS: 0xb9b2ff, hemiG: 0xf3b27a },
+  desert: { g1: 0xc9964f, g2: 0xe0b46a, dry: 0xb3753e, sand: 0xf0cf8f, top: 0x2a2350, mid: 0xc2715a, hor: 0xffa860, low: 0xff8a50, fog: 0xf2a47a, lo: 0xe86a40, hi: 0xffd08a, sun: 0xffc890, sunI: 3.0, hemiS: 0xffc0a0, hemiG: 0xd08040 },
+  jungle: { g1: 0x18421a, g2: 0x2f6a26, dry: 0x4a5a22, sand: 0x6b6a40, top: 0x1c2a33, mid: 0x4f6a6a, hor: 0x9fb7a8, low: 0x7f9a8a, fog: 0x8aa59a, lo: 0x6a8a84, hi: 0xc8d8cc, sun: 0xd8e8d0, sunI: 1.6, hemiS: 0x9fc0c0, hemiG: 0x4a6a40, weather: 'rain' },
+  frost: { g1: 0xdfe9f2, g2: 0xf4f8fb, dry: 0xb8cadb, sand: 0xc9d8e6, top: 0x1a2a55, mid: 0x6f8fc8, hor: 0xd8e8ff, low: 0xb8cff0, fog: 0xc8d8f0, lo: 0x9fb8e0, hi: 0xf0f6ff, sun: 0xe8f0ff, sunI: 2.4, hemiS: 0xc8d8ff, hemiG: 0x8fa8c8, weather: 'snow' },
+  heart: { g1: 0x3a2a6a, g2: 0x5a3f9a, dry: 0x2a6a7a, sand: 0x8f7fd0, top: 0x05061a, mid: 0x2a1a5a, hor: 0x8a5ad0, low: 0x5a2fa0, fog: 0x4a3a8a, lo: 0x5a3fb0, hi: 0xc9a2ff, sun: 0xd8c8ff, sunI: 2.0, hemiS: 0x9f8fff, hemiG: 0x3a2a7a, weather: 'motes' },
+};
 
 export function makeRenderer(canvas, quality) {
   const r = new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low', powerPreference: 'high-performance' });
@@ -47,12 +57,12 @@ export class World {
   buildSky() {
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { uTime: ENV.time, uSun: { value: new THREE.Vector3(-0.55, 0.32, -0.75).normalize() } },
+      uniforms: { uTime: ENV.time, uSun: { value: new THREE.Vector3(-0.55, 0.32, -0.75).normalize() }, uTop: { value: V3(0x21285f) }, uMid: { value: V3(0x8f73b8) }, uHor: { value: V3(0xffb88c) }, uLow: { value: V3(0xfa9e7a) } },
       vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position.z = gl_Position.w; }`,
-      fragmentShader: `varying vec3 vDir; uniform vec3 uSun; uniform float uTime; ${NOISE}
+      fragmentShader: `varying vec3 vDir; uniform vec3 uSun, uTop, uMid, uHor, uLow; uniform float uTime; ${NOISE}
         void main(){
           float y = vDir.y;
-          vec3 top = vec3(0.13,0.16,0.38), mid = vec3(0.56,0.45,0.72), hor = vec3(1.0,0.72,0.55), low = vec3(0.98,0.62,0.48);
+          vec3 top = uTop, mid = uMid, hor = uHor, low = uLow;
           vec3 c = y > 0.0 ? mix(hor, mix(mid, top, smoothstep(0.15, 0.75, y)), smoothstep(0.0, 0.25, y)) : mix(hor, low, smoothstep(0.0, -0.3, y));
           float sd = max(dot(vDir, uSun), 0.0);
           c += vec3(1.0,0.75,0.45) * pow(sd, 8.0) * 0.55 + vec3(1.0,0.9,0.7) * pow(sd, 400.0) * 3.0;
@@ -81,7 +91,8 @@ export class World {
     sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
     this.scene.add(sun, sun.target);
     this.sun = sun;
-    this.scene.add(new THREE.HemisphereLight(0xb9b2ff, 0xf3b27a, 0.9));
+    this.hemi = new THREE.HemisphereLight(0xb9b2ff, 0xf3b27a, 0.9);
+    this.scene.add(this.hemi);
     const rim = new THREE.DirectionalLight(0x9fc8ff, 0.5);
     rim.position.set(30, 14, 30);
     this.scene.add(rim);
@@ -93,11 +104,13 @@ export class World {
     const top = new THREE.CircleGeometry(R, 96, 0, Math.PI * 2);
     top.rotateX(-Math.PI / 2);
     const grass = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
+    this.groundU = { uG1: { value: V3(0x2b5c1a) }, uG2: { value: V3(0x557f22) }, uDry: { value: V3(0x8c803a) }, uSand: { value: V3(0xc7a46b) } };
     grass.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, this.groundU);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvW = (modelMatrix*vec4(transformed,1.)).xyz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW;\n${NOISE}`).replace('#include <color_fragment>', `#include <color_fragment>
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW;\nuniform vec3 uG1, uG2, uDry, uSand;\n${NOISE}`).replace('#include <color_fragment>', `#include <color_fragment>
         float n = fbm(vW.xz*0.18), n2 = fbm(vW.xz*1.3+7.0);
-        vec3 g1 = vec3(0.17,0.36,0.1), g2 = vec3(0.33,0.5,0.13), dry = vec3(0.55,0.5,0.22), sand = vec3(0.78,0.64,0.42);
+        vec3 g1 = uG1, g2 = uG2, dry = uDry, sand = uSand;
         vec3 c = mix(g1, g2, n); c = mix(c, dry, smoothstep(0.62, 0.8, n2)*0.5);
         float r = length(vW.xz);
         c = mix(c, sand, smoothstep(${(R - 1.8).toFixed(2)}, ${(R - 0.6).toFixed(2)}, r + (n2-0.5)*1.2));
@@ -183,13 +196,13 @@ export class World {
   buildCloudSea() {
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, fog: false,
-      uniforms: { uTime: ENV.time },
+      uniforms: { uTime: ENV.time, uLo: { value: V3(0xf28c80) }, uHi: { value: V3(0xffe1b8) } },
       vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
-      fragmentShader: `varying vec3 vW; uniform float uTime; ${NOISE}
+      fragmentShader: `varying vec3 vW; uniform float uTime; uniform vec3 uLo, uHi; ${NOISE}
         void main(){
           vec2 p = vW.xz*0.012 + vec2(uTime*0.006, uTime*0.003);
           float n = fbm(p) * 0.65 + fbm(p*3.1 - uTime*0.01) * 0.35;
-          vec3 lo = vec3(0.95,0.55,0.5), hi = vec3(1.0,0.88,0.72);
+          vec3 lo = uLo, hi = uHi;
           vec3 c = mix(lo, hi, smoothstep(0.35, 0.75, n));
           float d = length(vW.xz);
           float a = smoothstep(0.25, 0.55, n) * (1.0 - smoothstep(250.0, 390.0, d));
@@ -200,6 +213,7 @@ export class World {
     m.rotation.x = -Math.PI / 2;
     m.position.y = -38;
     this.scene.add(m);
+    this.seaMat = mat;
     const m2 = m.clone(); m2.position.y = -48; m2.scale.setScalar(1.3); this.scene.add(m2);
   }
 
@@ -246,6 +260,48 @@ export class World {
     this.grid.position.y = 0.03;
     this.grid.renderOrder = 2;
     this.scene.add(this.grid);
+  }
+
+  setBiome(name) {
+    const B = BIOMES[name] || BIOMES.meadow;
+    if (this.biome === name) return;
+    this.biome = name;
+    const u = this.groundU;
+    setL(u.uG1.value, B.g1); setL(u.uG2.value, B.g2); setL(u.uDry.value, B.dry); setL(u.uSand.value, B.sand);
+    const su = this.sky.material.uniforms;
+    setL(su.uTop.value, B.top); setL(su.uMid.value, B.mid); setL(su.uHor.value, B.hor); setL(su.uLow.value, B.low);
+    this.scene.fog.color.set(B.fog);
+    setL(this.seaMat.uniforms.uLo.value, B.lo); setL(this.seaMat.uniforms.uHi.value, B.hi);
+    this.sun.color.set(B.sun); this.sun.intensity = B.sunI;
+    this.hemi.color.set(B.hemiS); this.hemi.groundColor.set(B.hemiG);
+    this.setWeather(B.weather || null);
+  }
+  setWeather(kind) {
+    if (this.weather) { this.scene.remove(this.weather); this.weather = null; }
+    if (!kind) return;
+    const N = kind === 'rain' ? 2500 : kind === 'snow' ? 1800 : 700;
+    const pos = new Float32Array(N * 3), seed = new Float32Array(N);
+    for (let i = 0; i < N; i++) { pos[i * 3] = (Math.random() - 0.5) * 70; pos[i * 3 + 1] = Math.random() * 30; pos[i * 3 + 2] = (Math.random() - 0.5) * 70; seed[i] = Math.random(); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('seed', new THREE.BufferAttribute(seed, 1));
+    const fall = kind === 'rain' ? 22.0 : kind === 'snow' ? 1.6 : -0.6;
+    const col = kind === 'rain' ? 'vec3(0.75,0.85,0.95)' : kind === 'snow' ? 'vec3(1.0)' : 'vec3(0.8,0.7,1.0)';
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: kind === 'motes' ? THREE.AdditiveBlending : THREE.NormalBlending,
+      uniforms: { uTime: ENV.time, uScale: { value: this.pointScale || 300 } },
+      vertexShader: `attribute float seed; uniform float uTime, uScale; varying float vA;
+        void main(){ vec3 p = position; p.y = mod(p.y - uTime*${fall.toFixed(2)}*(0.8+seed*0.4), 30.0) - 4.0;
+          p.x += sin(uTime*0.7 + seed*20.0) * ${kind === 'rain' ? '0.2' : '1.2'}; p.z += cos(uTime*0.5 + seed*13.0) * ${kind === 'rain' ? '0.2' : '1.0'};
+          vec4 mv = modelViewMatrix*vec4(p,1.); vA = smoothstep(-4.0, 0.0, p.y) * ${kind === 'motes' ? '(0.5+0.5*sin(uTime*2.0+seed*30.0))' : '1.0'};
+          float d = -mv.z; vA *= smoothstep(4.0, 12.0, d);
+          gl_PointSize = min(${kind === 'rain' ? '14.0' : '7.0'}, ${kind === 'rain' ? '1.1' : kind === 'snow' ? '0.9' : '1.3'} * uScale / d); gl_Position = projectionMatrix*mv; }`,
+      fragmentShader: `varying float vA; void main(){ vec2 d = gl_PointCoord-0.5; ${kind === 'rain' ? 'float a = smoothstep(0.08,0.0,abs(d.x))*0.35;' : kind === 'snow' ? 'float a = smoothstep(0.5,0.1,length(d))*0.8;' : 'float a = smoothstep(0.5,0.0,length(d))*0.6;'} gl_FragColor = vec4(${col}, a*vA); }`,
+    });
+    this.weather = new THREE.Points(g, mat);
+    this.weather.frustumCulled = false;
+    this.weather.renderOrder = 6;
+    this.scene.add(this.weather);
   }
 
   update(dt, t) {

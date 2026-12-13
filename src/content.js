@@ -3,7 +3,9 @@ import { generateBase, rivalIdentity, generateGarrison } from './layout.js';
 import { createBattle, applyInput, step, rng, canDeploy } from './sim.js';
 import { TROOPS, GRID } from './data.js';
 
-export const CAMPAIGN = [
+import { ISLANDS } from './story.js';
+import { BUILDINGS, GRID as G2 } from './data.js';
+export const OLD_CAMPAIGN = [
   { name: 'Ember Landing', lvl: 1.0, reward: [500, 500, 20], story: 'The first Shard drifts close. Its keepers are few and their walls are thin. Take it, Chronarch.' },
   { name: 'Lotus Reach', lvl: 1.4, reward: [800, 800, 20], story: 'Lotus Reach hoards Aether in glass tanks. Raiders will love this one.' },
   { name: 'Tidecliff', lvl: 1.9, reward: [1200, 1200, 25], story: 'A cannon fortress on a falling cliff. Hit it before the cliff drops into the Aeon.' },
@@ -18,9 +20,30 @@ export const CAMPAIGN = [
   { name: 'Heart of the Aeon', lvl: 6.0, reward: [30000, 30000, 150], story: 'The Shard where time began. Conquer it and the Aeon is yours.' },
 ];
 
+export const CAMPAIGN = ISLANDS;
 export function campaignBase(i) {
-  const c = CAMPAIGN[i];
-  return { buildings: generateBase(c.lvl, 9001 + i * 77), loot: { sun: c.reward[0] * 2, aether: c.reward[1] * 2 }, garrison: generateGarrison(c.lvl, 9001 + i), garrisonLvl: Math.max(1, Math.floor(c.lvl) - 1) };
+  const c = ISLANDS[i];
+  let buildings = generateBase(c.lvl, 9001 + i * 77);
+  const base = { buildings, loot: { sun: c.reward[0] * 2, aether: c.reward[1] * 2 }, garrison: generateGarrison(c.lvl, 9001 + i), garrisonLvl: Math.max(1, Math.floor(c.lvl) - 1) };
+  const C = G2 / 2;
+  const far = (b, cx, cz, r) => { const s = BUILDINGS[b.type].size; return Math.hypot(b.x + s / 2 - cx, b.z + s / 2 - cz) > r + s / 2; };
+  if (c.boss === 'crawler') {
+    // clear a ring-shaped courtyard for the walking Keep
+    const R = 5;
+    base.buildings = buildings.filter((b) => b.type === 'core' || b.type === 'wall' || Math.abs(Math.hypot(b.x + BUILDINGS[b.type].size / 2 - C, b.z + BUILDINGS[b.type].size / 2 - C) - R) > 3 + BUILDINGS[b.type].size / 2);
+    base.buildings = base.buildings.filter((b) => !(b.type === 'wall' && Math.abs(Math.hypot(b.x + 0.5 - C, b.z + 0.5 - C) - R) < 3));
+    const core = base.buildings.find((b) => b.type === 'core'); core.x = C + R - 2; core.z = C - 2;
+    base.boss = { type: 'crawler', r: R, speed: 0.07 };
+  } else if (c.boss === 'rewinder') {
+    const spots = [0, 2.1, 4.2].map((a) => [C + Math.cos(a) * 8, C + Math.sin(a) * 8]);
+    base.buildings = buildings.filter((b) => b.type === 'core' || spots.every(([x, z]) => far(b, x, z, 1.8)));
+    for (const [x, z] of spots) base.buildings.push({ type: 'anchor', lvl: 1, x: Math.round(x - 1), z: Math.round(z - 1) });
+    base.boss = { type: 'rewinder' };
+  } else if (c.boss === 'king') base.boss = { type: 'king' };
+  if (c.mod === 'swift') base.limit = 90;
+  // the first island teaches the basics: one tower, low walls
+  if (c.tutorial) base.buildings = base.buildings.filter((b) => b.type !== 'cannon' && !(b.type === 'wall' && (b.x + b.z) % 3 === 0));
+  return base;
 }
 
 // a rival matched to your strength
