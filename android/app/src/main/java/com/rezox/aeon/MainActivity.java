@@ -9,6 +9,17 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.JavascriptInterface;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
+import android.widget.Toast;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
 
 /** Fullscreen landscape wrapper around the game (bundled offline in assets). */
 public class MainActivity extends Activity {
@@ -32,10 +43,43 @@ public class MainActivity extends Activity {
     web.setWebViewClient(new WebViewClient());
     web.setWebChromeClient(new WebChromeClient());
     web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+    web.addJavascriptInterface(new NativeBridge(), "AeonNative");
     setContentView(web);
     hideBars();
     if (state != null) web.restoreState(state);
     else web.loadUrl("file:///android_asset/index.html");
+  }
+
+  /** Lets the game save photos and replay clips to the phone's gallery. */
+  class NativeBridge {
+    @JavascriptInterface
+    public String saveFile(String name, String mime, String base64) {
+      try {
+        byte[] data = Base64.decode(base64, Base64.DEFAULT);
+        boolean video = mime.startsWith("video");
+        String folder = (video ? Environment.DIRECTORY_MOVIES : Environment.DIRECTORY_PICTURES) + "/AeonSiege";
+        Uri uri;
+        if (Build.VERSION.SDK_INT >= 29) {
+          ContentValues v = new ContentValues();
+          v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+          v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+          v.put(MediaStore.MediaColumns.RELATIVE_PATH, folder);
+          Uri col = video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+          uri = getContentResolver().insert(col, v);
+          try (OutputStream out = getContentResolver().openOutputStream(uri)) { out.write(data); }
+        } else {
+          File dir = new File(getExternalFilesDir(video ? Environment.DIRECTORY_MOVIES : Environment.DIRECTORY_PICTURES), "AeonSiege");
+          dir.mkdirs();
+          File f = new File(dir, name);
+          try (FileOutputStream out = new FileOutputStream(f)) { out.write(data); }
+          uri = Uri.fromFile(f);
+        }
+        runOnUiThread(() -> Toast.makeText(MainActivity.this, "Saved to " + folder, Toast.LENGTH_SHORT).show());
+        return "ok";
+      } catch (Exception e) {
+        return "error: " + e.getMessage();
+      }
+    }
   }
 
   private void hideBars() {

@@ -276,7 +276,19 @@ function pickTarget(s, t) {
   return best;
 }
 function retarget(s, t) {
-  t.target = pickTarget(s, t);
+  t.target = -1;
+  // groups stick together: take the target a nearby ally of the same kind is already going for
+  if (!t.air && t.team === 'atk') {
+    for (const o of s.troops) {
+      if (o === t || o.dead || o.team !== 'atk' || o.type !== t.type || o.target < 0) continue;
+      const b = s.buildings[o.target];
+      if (b.dead || b.wall || Math.hypot(o.x - t.x, o.z - t.z) > 1.6) continue;
+      if (unitDef(t.type).target === 'defence' && !b.def) continue;
+      t.target = o.target;
+      break;
+    }
+  }
+  if (t.target < 0) t.target = pickTarget(s, t);
   t.path = null; t.pi = 0;
   if (t.target < 0 || t.air) return;
   const d = unitDef(t.type);
@@ -424,12 +436,15 @@ export function step(s) {
     const reach = d.range + b.size * 0.35;
     const valid = (t) => !t.dead && t.team === 'atk' && visible(t) && (t.air ? d.air : d.ground) && (() => { const r = Math.hypot(t.x - b.cx, t.z - b.cz); return r <= reach && (!d.min || r >= d.min); })();
     let tgt = b.target >= 0 ? s.troops.find((t) => t.id === b.target) : null;
-    if (!tgt || !valid(tgt)) {
+    if (!tgt || !valid(tgt) || (d.splash && s.tick % 60 === 0)) {
       tgt = null; let bd = 1e9;
       for (const t of atk) {
         if (!valid(t)) continue;
-        const r = Math.hypot(t.x - b.cx, t.z - b.cz);
-        if (r < bd) { bd = r; tgt = t; }
+        let score = Math.hypot(t.x - b.cx, t.z - b.cz);
+        // splash guns aim at the thickest crowd; the Ember Beam locks onto the toughest troop
+        if (d.splash) { let n = 0; for (const o of atk) if (!o.air && Math.hypot(o.x - t.x, o.z - t.z) <= d.splash) n++; score -= n * 1.0; }
+        if (d.ramp) score -= t.maxHp / 200;
+        if (score < bd) { bd = score; tgt = t; }
       }
       if ((tgt ? tgt.id : -1) !== b.target) b.ramp = 0;
       b.target = tgt ? tgt.id : -1;
@@ -653,7 +668,14 @@ function unitStep(s, t, alive, dt, inZone) {
       if (r < bd) { bd = r; best = o; }
     }
     t.attacking = false;
-    if (best && Math.hypot(best.x - t.x, best.z - t.z) > 2) moveTo(t, best.x, best.z, spd); else t.moving = false;
+    if (best) {
+      // stay a little behind the troop, on the side away from the closest defence
+      let dx = 0, dz = 0, near = null, nd = 1e9;
+      for (const b of s.buildings) { if (b.dead || !b.def) continue; const r = Math.hypot(b.cx - best.x, b.cz - best.z); if (r < nd) { nd = r; near = b; } }
+      if (near && nd < 14) { dx = (best.x - near.cx) / nd; dz = (best.z - near.cz) / nd; }
+      const gx = best.x + dx * 2.2, gz = best.z + dz * 2.2;
+      if (Math.hypot(gx - t.x, gz - t.z) > 0.6) moveTo(t, gx, gz, spd); else t.moving = false;
+    } else t.moving = false;
     t.cool -= dt * mul;
     if (t.cool <= 0) {
       t.cool = d.rate;

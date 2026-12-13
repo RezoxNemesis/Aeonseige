@@ -71,7 +71,7 @@ export const ISLANDS = [
   I(3, 'Crown of Ice', 8.9, [70000, 70000, 60], [['riven', 'Last gate before the Heart. Whatever happens past this, I\'m glad it was you.']], [['riven', 'Go. I\'ll hold the bridge.']], { weather: 'snow' }),
   I(3, 'Edge of the Aeon', 9.2, [80000, 80000, 60], [['sela', 'Past here, the sea of time is so thick you can see it move. Ninety seconds before it swallows the island.']], [['sela', 'The Heart is close. I can hear it — one beat, held for a hundred years.']], { mod: 'swift', note: 'The battle lasts only 90 seconds.', biome: 'heart' }),
   I(3, 'The Last Lighthouse', 9.5, [90000, 90000, 70], [['king', 'This lighthouse guided the Shards home once. I turned its light off. Nobody needs to come home if nobody leaves.']], [['king', 'Then come to the Heart, Chronarch. Come and see a perfect moment.']], { biome: 'heart' }),
-  I(3, 'Heart of the Aeon', 10.0, [150000, 150000, 250], [
+  I(3, 'Heart of the Aeon', 9.6, [150000, 150000, 250], [
     ['king', 'Welcome to the Heart. Here it is always the instant before loss. Nothing ends here. Nothing.'],
     ['sela', 'When his Core falls, he will come out himself and turn back time around him. Be ready for a second fight.'],
     ['you', 'Then I will win it twice.'],

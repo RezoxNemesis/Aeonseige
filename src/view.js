@@ -21,6 +21,15 @@ export class BaseView {
     this.beams = new Bolts(this.scene, 0xff8a30, 0.05);
     this.projs = new Projectiles(this.scene);
     this.bars = new Bars(this.scene);
+    // scorch marks stay on the ground for the whole battle
+    const sc = document.createElement('canvas'); sc.width = sc.height = 64;
+    const sx = sc.getContext('2d'); const gr = sx.createRadialGradient(32, 32, 2, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(20,12,8,0.85)'); gr.addColorStop(0.55, 'rgba(30,20,12,0.5)'); gr.addColorStop(1, 'rgba(30,20,12,0)');
+    sx.fillStyle = gr; sx.fillRect(0, 0, 64, 64);
+    const sg = new THREE.PlaneGeometry(1, 1); sg.rotateX(-Math.PI / 2);
+    this.scorch = new THREE.InstancedMesh(sg, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false }), 240);
+    this.scorch.count = 0; this.scorch.renderOrder = 1; this.scorch.frustumCulled = false;
+    this.scene.add(this.scorch);
     this.rubble = new THREE.Group();
     this.scene.add(this.rubble);
     this.zones = [];
@@ -110,6 +119,7 @@ export class BaseView {
     for (const z of this.zones) this.scene.remove(z.mesh);
     this.zones = [];
     this.rubble.clear();
+    if (this.scorch) this.scorch.count = 0;
     this.fx.clear(); this.smoke.clear(); this.debris.clear(); this.bolts.clear(); this.beams.clear(); this.projs.clear();
     this.bars.begin(); this.bars.end();
   }
@@ -171,7 +181,7 @@ export class BaseView {
         continue;
       }
       if (it.dead) this.revive(it); // timeline went backwards
-      if (this.quiet && b.hp >= b.maxHp * 0.7 && it.stage) { it.stage = 0; it.group.rotation.z = 0; }
+      if (this.quiet && b.hp >= b.maxHp * 0.7 && it.stage) { it.stage = 0; it.group.rotation.z = 0; this.tint(it, 1); }
       const d = BUILDINGS[b.type];
       it.recoil = Math.max(0, it.recoil - dt * 4);
       it.flash = Math.max(0, it.flash - dt * 3);
@@ -190,10 +200,13 @@ export class BaseView {
       const frac = b.hp / b.maxHp;
       it.group.position.y = b.hitT > 0 ? (Math.random() - 0.5) * 0.06 : 0;
       const stage = frac < 0.35 ? 2 : frac < 0.7 ? 1 : 0;
-      if (stage !== it.stage && this.quiet) { it.stage = stage; it.group.rotation.z = stage === 2 ? 0.03 : stage ? 0.012 : 0; }
+      if (stage !== it.stage && this.quiet) { it.stage = stage; it.group.rotation.z = stage === 2 ? 0.03 : stage ? 0.012 : 0; this.tint(it, [1, 0.8, 0.6][stage]); }
       if (stage > it.stage) {
         it.stage = stage;
-        this.debris.shatter(it.group.userData.chunks, it.group.position.x, it.group.position.z, it.group.rotation.y, 0.5, 0.22, 10);
+        // the roof goes first: the highest blocks break away
+        const ch = it.group.userData.chunks, top = [...ch].sort((a, b) => b.y - a.y).slice(0, Math.max(2, Math.ceil(ch.length * (stage === 2 ? 0.3 : 0.12))));
+        this.debris.shatter(top, it.group.position.x, it.group.position.z, it.group.rotation.y, stage === 2 ? 0.7 : 0.45, 0.8, stage === 2 ? 16 : 8);
+        this.tint(it, [1, 0.8, 0.6][stage]);
         this.dust(it.group.position.x, it.group.position.z, it.size * 0.6, 14);
         it.group.rotation.z = stage === 2 ? 0.03 : 0.012;
       }
@@ -222,6 +235,7 @@ export class BaseView {
     if (it.ring) it.ring.visible = false;
     const x = it.group.position.x, z = it.group.position.z;
     if (!this.quiet) {
+      this.addScorch(x, z, it.size * 0.75);
       this.debris.shatter(it.group.userData.chunks, x, z, it.group.rotation.y, 1.1, 1, it.size >= 4 ? 120 : 60);
       this.dust(x, z, it.size, 40);
       this.fx.burst(x, 1, z, 30, { speed: 6, life: 0.6, size: 0.35, color: [1, 0.7, 0.3], grav: 6 });
@@ -239,11 +253,26 @@ export class BaseView {
     this.audio?.collapse(it.size);
   }
   revive(it) {
-    it.dead = false; it.group.visible = true; it.stage = 0; it.group.rotation.z = 0;
+    it.dead = false; it.group.visible = true; it.stage = 0; it.group.rotation.z = 0; this.tint(it, 1);
     if (it.ring) it.ring.visible = true;
     for (const r of [...this.rubble.children]) if (r.userData.i === it.i) this.rubble.remove(r);
   }
 
+  addScorch(x, z, r) {
+    if (this.quiet) return;
+    const i = this.scorch.count < 240 ? this.scorch.count++ : Math.floor(Math.random() * 240);
+    const m = new THREE.Matrix4().compose(new THREE.Vector3(x, 0.035 + i * 0.00005, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * 6), new THREE.Vector3(r * 2, 1, r * 2));
+    this.scorch.setMatrixAt(i, m);
+    this.scorch.instanceMatrix.needsUpdate = true;
+  }
+  // buildings darken as they break
+  tint(it, k) {
+    it.group.traverse((o) => {
+      if (!o.isMesh || !o.material || o.material.isMeshBasicMaterial || o.material.isShaderMaterial) return;
+      if (!o.userData.ownMat) { o.material = o.material.clone(); o.userData.ownMat = true; }
+      o.material.color.setScalar(k);
+    });
+  }
   dust(x, z, r, n) {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, d = Math.random() * r * 0.6;
@@ -266,7 +295,7 @@ export class BaseView {
       }
       case 'impact': {
         const x = ev.x + OFF, z = ev.z + OFF;
-        if (ev.kind === 'comet') { this.fx.burst(x, 0.3, z, 30, { speed: 5, life: 0.5, size: 0.5, color: [1, 0.5, 0.15] }); this.dust(x, z, 1.5, 8); A?.boom(0.6); this.shake = Math.max(this.shake, 0.15); }
+        if (ev.kind === 'comet') { this.addScorch(x, z, 1.2); this.fx.burst(x, 0.3, z, 30, { speed: 5, life: 0.5, size: 0.5, color: [1, 0.5, 0.15] }); this.dust(x, z, 1.5, 8); A?.boom(0.6); this.shake = Math.max(this.shake, 0.15); }
         else if (ev.kind === 'ball') { this.fx.burst(x, 0.3, z, 12, { speed: 3, life: 0.35, size: 0.3, color: [1, 0.8, 0.4] }); this.dust(x, z, 0.8, 4); }
         else if (ev.kind === 'arrow') this.fx.burst(x, ev.y, z, 5, { speed: 2, life: 0.25, size: 0.18, color: [1, 0.6, 0.2] });
         else this.fx.burst(x, ev.y, z, 8, { speed: 2.5, life: 0.3, size: 0.2, color: [0.5, 1, 0.95] });
@@ -283,7 +312,10 @@ export class BaseView {
         const b = s.buildings[ev.id];
         if (b.wall) {
           const x = b.cx + OFF, z = b.cz + OFF;
-          this.debris.shatter(WALL_CHUNKS, x, z, 0, 0.8, 1, 8);
+          // the wall section topples outward, away from the citadel's centre
+          const d = Math.hypot(x, z) || 1;
+          for (const c of WALL_CHUNKS) for (let n = 0; n < 2; n++) this.debris.add({ x: x + (Math.random() - 0.5) * 0.3, y: c.y, z: z + (Math.random() - 0.5) * 0.3, vx: (x / d) * (1.5 + Math.random() * 2), vy: 1 + Math.random() * 2, vz: (z / d) * (1.5 + Math.random() * 2), sx: c.sx * 0.7, sy: c.sy * 0.55, sz: c.sz * 0.7, color: c.color });
+          this.debris.add({ x: x + x / d * 0.5, y: 0.4, z: z + z / d * 0.5, vx: (x / d) * 2.5, vy: 1.5, vz: (z / d) * 2.5, sx: 0.4, sy: 0.7, sz: 1.0, color: 0xc9a874 });
           this.dust(x, z, 1, 6);
           A?.crumble();
         }
@@ -302,12 +334,14 @@ export class BaseView {
         for (let k = 0; k < 8; k++) this.fx.add({ x: x - 3 + k * 0.4, y: 9 - k * 1.1, z: z - 2 + k * 0.25, vx: 0, vy: 0, vz: 0, life: 0.25, size: 0.9 - k * 0.06, color: [1, 0.6, 0.25] });
         this.fx.burst(x, 0.4, z, 18, { speed: 5, life: 0.45, size: 0.45, color: [1, 0.55, 0.2] });
         this.dust(x, z, 1.2, 5);
+        this.addScorch(x, z, 0.9);
         this.shake = Math.max(this.shake, 0.12);
         A?.boom(0.4);
         break;
       }
       case 'blast': {
         const x = ev.x + OFF, z = ev.z + OFF;
+        this.addScorch(x, z, 1.4);
         this.fx.burst(x, 0.5, z, 40, { speed: 6, life: 0.5, size: 0.5, color: [0.75, 0.5, 1] });
         this.fx.burst(x, 0.5, z, 20, { speed: 3, life: 0.6, size: 0.6, color: [1, 0.85, 0.5] });
         this.dust(x, z, 1.5, 10);

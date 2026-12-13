@@ -10,6 +10,7 @@ import { fits, encodeBase, decodeBase } from './layout.js';
 import { CAMPAIGN, campaignBase, findRival, simulateRaid } from './content.js';
 import { ISLANDS, ACTS, CHARACTERS, biomeOf } from './story.js';
 import { PORTRAITS } from './portraits.js';
+import { installFourD } from './fourd.js';
 import * as St from './state.js';
 
 const $ = (id) => document.getElementById(id);
@@ -912,7 +913,7 @@ class Game {
     const seed = (Math.random() * 1e9) >>> 0;
     const base = { buildings: opts.buildings.filter((b) => BUILDINGS[b.type]?.cat !== 'obstacle').map(({ type, lvl, x, z }) => ({ type, lvl: Math.max(1, lvl), x, z })), loot: opts.loot, garrison: opts.garrison || {}, garrisonLvl: opts.garrisonLvl || 1, boss: opts.boss, limit: opts.limit };
     this.sim = createBattle(base, army, seed);
-    this.rec = { base, army: JSON.parse(JSON.stringify(army)), seed, inputs: [], title: `You vs ${opts.title}`, clan: opts.color, biome: opts.biome || 'meadow' };
+    this.rec = { base, army: JSON.parse(JSON.stringify(army)), seed, inputs: [], title: `You vs ${opts.title}`, clan: opts.color, biome: opts.biome || 'meadow', mine: true, kind: opts.kind, index: opts.index };
     this.battleOpts = opts;
     this.mode = 'battle';
     this.acc = 0; this.speed = 1;
@@ -1078,6 +1079,7 @@ class Game {
     const s = this.sim;
     for (const ev of s.events) {
       this.view.event(ev, s, this.troops);
+      if (!this.view.quiet) this.dramatic(ev, s);
       if (ev.e === 'destroyed') { if (this.mode === 'battle') this.updateMask(); }
       if (ev.e === 'star' && this.mode === 'battle') { this.audio.star(ev.n); document.querySelectorAll('#score .stars svg')[ev.n - 1]?.classList.add('on'); this.flash(); }
       if (ev.e === 'start' && this.mode === 'battle') { $('clock').classList.remove('scout'); this.hint('The siege has begun!', 1800); }
@@ -1144,7 +1146,9 @@ class Game {
     if (firstWin) { $('battle').classList.add('hidden'); this.playScene(ISLANDS[o.index].outro, () => { showResult(); if (o.index === ISLANDS.length - 1) this.toast('The Aeon is free. Thank you for playing the story!', 'good'); }); }
     else showResult();
   }
-  resultModal(r, s, o, { lootSun, lootAe, shards, tro, msg, win }) {
+  resultModal(r, s, o, extra) {
+    this.lastResult = [r, s, o, extra];
+    const { lootSun, lootAe, shards, tro, msg, win } = extra;
     this.modal(win ? 'Victory' : 'Defeat', `<div class="result"><h1 class="${win ? 'win' : 'lose'}">${win ? 'Victory' : 'Defeat'}</h1>
       <div class="stars">${[0, 1, 2].map((k) => `<svg class="${k < r.stars ? 'on' : ''}" style="animation-delay:${k * 0.25}s"><use href="#i-star"/></svg>`).join('')}</div>
       <p class="sub" style="justify-content:center;font-size:16px">${r.pct}% destroyed${s.coreDown ? ' · Aeon Core fell' : ''}${msg ? ' · ' + msg : ''}</p>
@@ -1156,13 +1160,58 @@ class Game {
       nx.onclick = () => { $('mClose').classList.remove('hidden'); this.endShown = false; this.enterHome(); this.islandModal(o.index + 1); };
       $('mBody').querySelector('.btns').appendChild(nx);
     }
+    { const hl = document.createElement('button'); hl.className = 'pillbtn'; hl.innerHTML = ico('#i-film') + ' Highlights';
+      hl.onclick = () => { $('mClose').classList.remove('hidden'); this.closeModal(); const L = this.lastResult; this.startHighlights(this.rec, () => { this.mode = 'battle'; this.paused = true; $('replay').classList.add('hidden'); this.endShown = true; this.resultModal(...L); }); };
+      $('mBody').querySelector('.btns').prepend(hl); }
     if (this.whenResult) { const f = this.whenResult; this.whenResult = null; setTimeout(f, 300); }
     $('rWatch').onclick = () => { $('mClose').classList.remove('hidden'); this.startReplay(this.rec); };
     $('rHome').onclick = () => { $('mClose').classList.remove('hidden'); this.endShown = false; this.enterHome(); };
   }
 
+  applyEcho(echo, before, after) {
+    const d = this.data;
+    const better = after.stars > before.stars || after.pct > before.pct;
+    this.toast(`Time Echo: ${after.stars}★ ${after.pct}% (was ${before.stars}★ ${before.pct}%)`, better ? 'good' : '');
+    if (echo.kind === 'campaign' && after.stars > (d.campaign[echo.index] || 0)) {
+      const prev = d.campaign[echo.index] || 0;
+      d.campaign[echo.index] = after.stars;
+      if (!prev) { const c = ISLANDS[echo.index]; St.gain('sun', c.reward[0]); St.gain('aether', c.reward[1]); d.res.shard += c.reward[2]; this.toast(`${c.name} conquered through time!`, 'good'); }
+      St.save();
+    }
+  }
+  // big moments feel big: a tiny freeze on heavy hits, slow motion when the Core falls, battle cries
+  dramatic(ev, s) {
+    if (ev.e === 'destroyed') {
+      const b = s.buildings[ev.id];
+      if (b.type === 'core') { this.slowmo = 1.6; this.hitStop = 0.12; this.rig.shake(0.8); this.bark('The Core has fallen!', b.cx + OFF, 5, b.cz + OFF, '#ffe7a3'); }
+      else if (!b.wall && b.size >= 3) this.hitStop = Math.max(this.hitStop || 0, 0.05);
+    }
+    if (ev.e === 'phase2') { this.slowmo = 2.2; this.hitStop = 0.2; this.bark('Time obeys ME!', 0, 4.5, 0, '#c9d8ff'); }
+    if (ev.e === 'bossdown') { this.slowmo = 2.4; this.hitStop = 0.2; }
+    if (ev.e === 'ability') {
+      this.hitStop = 0.08;
+      const lines = { kairo: ['Time, stand still!', 'Hold your breath, towers.'], valka: ['For the Aeon!', 'Come and face me!'], gear: ['Target locked.', 'Fire everything!'] };
+      const L = lines[ev.type]; if (L) this.bark(L[(s.tick >> 3) % L.length], ev.x + OFF, 2.6, ev.z + OFF, '#fff');
+    }
+    if (ev.e === 'deploy' && ev.hero) {
+      const lines = { kairo: 'The hour is mine.', valka: 'Valka rides!', gear: 'Gears turning.' };
+      this.bark(lines[ev.type] || '', ev.x + OFF, 2.6, ev.z + OFF, '#fff');
+      this.audio.tone(ev.type === 'valka' ? 330 : 220, 0.25, 'sawtooth', 0.06, 1.3);
+    }
+  }
+  bark(text, x, y, z, color) {
+    if (!text || this.noRender) return;
+    const p = this.screenOf(x, y, z);
+    if (!p) return;
+    const el = document.createElement('div');
+    el.className = 'bark'; el.textContent = text; el.style.left = p.x + 'px'; el.style.top = p.y + 'px';
+    if (color && color !== '#fff') { el.style.background = color; }
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 2200);
+  }
+
   // ------------------------------------------------------------ replay (the timeline)
-  startReplay(rec) {
+  startReplay(rec, opts = {}) {
     this.closeModal();
     $('mClose').classList.remove('hidden');
     this.endShown = false;
@@ -1194,15 +1243,13 @@ class Game {
     $('rPlay').innerHTML = ico('#i-pause');
     document.querySelectorAll('#rSpeed button').forEach((b) => b.classList.toggle('on', b.dataset.s === '1'));
     // star / destruction markers on the track
-    const marks = [];
-    const t2 = createBattle(rec.base, rec.army, rec.seed); let kk = 0;
-    while (t2.tick < this.rLen && !t2.ended) {
-      while (kk < inputs.length && inputs[kk].tick === t2.tick) applyInput(t2, inputs[kk++]);
-      step(t2);
-      for (const ev of t2.events) if (ev.e === 'star' || (ev.e === 'destroyed' && ev.type === 'core')) marks.push([t2.tick, ev.e === 'star' ? '#f2c14e' : '#ff6a5a']);
-      t2.events.length = 0;
-    }
-    $('rMarks').innerHTML = marks.map(([t, c]) => `<i style="left:${(t / this.rLen) * 100}%;background:${c}"></i>`).join('');
+    const an = this.analyzeReplay(rec);
+    this.moments = an.moments;
+    this.rLen = Math.max(this.rLen, an.len);
+    this.renderMarks();
+    this.director = !!opts.highlights;
+    $('rCam').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.c === 'director' && this.director));
+    $('rEcho').classList.toggle('hidden', !rec.mine || !!rec.echoed);
     this.rig.minPitch = 0.12; this.rig.maxPitch = 1.5;
     this.rig.set(0, 0, this.rig.want.yaw, 0.55, 36);
     this.hint('Drag the timeline to move through time. Tap a defence to look through it.', 4000);
@@ -1214,7 +1261,7 @@ class Game {
     if (from) this.sim = restore(from, this.rStatic);
     runTo(this.sim, this.rec.inputs, tick);
     // rebuild visuals quietly at the new moment
-    this.view.fx.clear(); this.view.smoke.clear(); this.view.bolts.clear(); this.view.projs.clear(); this.view.debris.clear();
+    this.view.fx.clear(); this.view.smoke.clear(); this.view.bolts.clear(); this.view.projs.clear(); this.view.debris.clear(); this.view.scorch.count = 0;
     this.view.quiet = true;
     this.troops.ghosts = [];
     this.acc = 0;
@@ -1233,7 +1280,9 @@ class Game {
         this.acc -= TICK; n++;
       }
     }
-    if (s.tick >= this.rLen) { this.rPlaying = false; $('rPlay').innerHTML = ico('#i-play'); }
+    if (s.tick >= this.rLen) { this.rPlaying = false; $('rPlay').innerHTML = ico('#i-play'); if (this.recorder) this.recorder.stop(); }
+    this.directorUpdate(dt);
+    this.reelFrame();
     if (!this.scrubbing) {
       const v = (s.tick / this.rLen) * 1000;
       $('rSlider').value = v;
@@ -1242,6 +1291,7 @@ class Game {
     $('rTime').textContent = clock(Math.max(0, s.tick * TICK - (s.t - s.battleT)));
   }
   replayTap(x, y) {
+    if (this.echoPick) { this.echoPlace(this.rig.ground(x, y)); return; }
     const ray = this.rig.ray(x, y);
     const hits = ray.intersectObjects(this.view.items.filter((i) => !i.dead && BUILDINGS[i.type].cat === 'defence').map((i) => i.group), true);
     if (hits.length) {
@@ -1300,6 +1350,9 @@ class Game {
     const cams = (el) => el.querySelectorAll('button').forEach((b) => (b.onclick = () => {
       const c = b.dataset.c;
       this.audio.click();
+      if (c === 'photo') return this.photoOn();
+      if (c === 'director') { this.director = !this.director; b.classList.toggle('on', this.director); this.dirT = 99; this.hint(this.director ? 'Director camera: it finds the action for you' : 'Director camera off', 1800); return; }
+      this.director = false; el.querySelector('[data-c="director"]')?.classList.remove('on');
       this.rig.pov = null;
       if (c === 'free') { this.rig.orbit = !this.rig.orbit; b.classList.toggle('on', this.rig.orbit); this.hint(this.rig.orbit ? 'Free camera: one finger now orbits around the island' : 'One finger pans again', 2200); }
       if (c === 'top') { this.rig.follow = null; this.rig.set(0, 0, this.rig.want.yaw, 1.45, 44); }
@@ -1320,7 +1373,9 @@ class Game {
     sl.addEventListener('input', () => { this.scrubbed = true; sl.style.setProperty('--p', sl.value / 10 + '%'); this.seek((sl.value / 1000) * this.rLen); });
     sl.addEventListener('change', () => (this.scrubbing = false));
     addEventListener('pointerup', () => (this.scrubbing = false));
-    $('rExit').onclick = () => this.enterHome();
+    $('rExit').onclick = () => { if (this.recorder) this.recorder.stop(); if (this.reel) { const f = this.reel.after; this.reel = null; $('replay').classList.remove('reel'); this.director = false; if (f) return f(); } this.enterHome(); };
+    $('rEcho').onclick = () => { this.audio.click(); this.echoOpen(); };
+    $('rRec').onclick = () => { this.audio.click(); this.recToggle(); };
     document.querySelectorAll('.hud, #modal, #toasts').forEach((el) => el.addEventListener('pointerdown', (e) => { if (e.target !== el) e.stopPropagation(); }));
   }
   // Android back button
@@ -1359,8 +1414,12 @@ class Game {
         if (b) it.fill = b.type === 'vault' ? Math.min(1, this.data.res.sun / St.capacity('sun')) : b.type === 'tank' ? Math.min(1, this.data.res.aether / St.capacity('aether')) : 0.7;
       }
     } else if (this.mode === 'battle' || this.mode === 'replay') {
+      const baseSpeed = this.speed;
+      if (this.hitStop > 0) { this.hitStop -= dt; this.speed = 0; }
+      else if (this.slowmo > 0) { this.slowmo -= dt; this.speed = baseSpeed * 0.3; }
       if (this.mode === 'battle') this.battleFrame(dt); else this.replayFrame(dt);
       vdt = dt * Math.min(1, this.speed);
+      this.speed = baseSpeed;
       if (this.mode === 'replay' && !this.rPlaying) vdt = 0;
       if (this.view.quiet) { this.view.quietSync = true; }
       this.view.update(vdt, this.t, this.sim, this.camera);
@@ -1389,6 +1448,7 @@ function ago(t) {
   return Math.floor(s / 86400) + ' d ago';
 }
 
+installFourD(Game.prototype);
 const game = new Game();
 window.game = game;
 game.boot();

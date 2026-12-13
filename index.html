@@ -41,6 +41,9 @@
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2l3 7 7 .6-5.4 4.7 1.7 7.2L12 17.8 5.7 21.5l1.7-7.2L2 9.6 9 9z"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
   <symbol id="i-builder" viewBox="0 0 24 24"><path d="M4 14a8 8 0 0116 0zM3 14h18v3H3zM12 6v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-cam" viewBox="0 0 24 24"><path d="M4 7h4l2-3h4l2 3h4v13H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="4" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 5v14M17 5v14M3 9h4M3 15h4M17 9h4M17 15h4" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="i-echo" viewBox="0 0 24 24"><path d="M12 4a8 8 0 108 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M20 4v8h-8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 16V4h12" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
 </svg>
 
@@ -93,7 +96,7 @@
   <div id="lens" class="glass">
     <small>Chrono Lens</small>
     <div class="seg" id="speedSeg"><button data-s="0.25">¼×</button><button data-s="0.5">½×</button><button data-s="1" class="on">1×</button><button data-s="2">2×</button></div>
-    <div class="seg cams" id="camSeg"><button data-c="free" title="Free camera"><svg><use href="#i-orbit"/></svg></button><button data-c="follow" title="Follow a troop"><svg><use href="#i-eye"/></svg></button><button data-c="top" title="Top view"><svg><use href="#i-top"/></svg></button></div>
+    <div class="seg cams" id="camSeg"><button data-c="free" title="Free camera"><svg><use href="#i-orbit"/></svg></button><button data-c="follow" title="Follow a troop"><svg><use href="#i-eye"/></svg></button><button data-c="top" title="Top view"><svg><use href="#i-top"/></svg></button><button data-c="photo" title="Photo mode"><svg><use href="#i-cam"/></svg></button></div>
   </div>
   <div id="tray"></div>
   <button id="btnEnd" class="pillbtn danger"><svg><use href="#i-flag"/></svg>End battle</button>
@@ -108,12 +111,16 @@
     <div class="track"><input type="range" id="rSlider" min="0" max="1000" value="0"><div id="rMarks"></div></div>
     <b id="rTime">0:00</b>
     <div class="seg" id="rSpeed"><button data-s="0.25">¼×</button><button data-s="1" class="on">1×</button><button data-s="2">2×</button><button data-s="4">4×</button></div>
-    <div class="seg cams" id="rCam"><button data-c="free"><svg><use href="#i-orbit"/></svg></button><button data-c="follow"><svg><use href="#i-eye"/></svg></button><button data-c="top"><svg><use href="#i-top"/></svg></button></div>
+    <div class="seg cams" id="rCam"><button data-c="director" title="Director camera"><svg><use href="#i-film"/></svg></button><button data-c="free"><svg><use href="#i-orbit"/></svg></button><button data-c="follow"><svg><use href="#i-eye"/></svg></button><button data-c="top"><svg><use href="#i-top"/></svg></button><button data-c="photo"><svg><use href="#i-cam"/></svg></button></div>
+    <button class="round" id="rEcho" title="Time Echo"><svg><use href="#i-echo"/></svg></button>
+    <button class="round rec" id="rRec" title="Record a clip"><i></i></button>
     <button class="pillbtn" id="rExit">Done</button>
   </div>
 </div>
 
 <div id="scene" class="hidden"><div class="bars"><i></i><i></i></div><div class="sbox"><div class="portrait" id="scPor"></div><div class="dlg"><div class="who"><b id="scName"></b><span id="scTitle"></span></div><p id="scText"></p><div class="tap">Tap to continue ▸</div></div></div><button id="scSkip" class="pillbtn">Skip</button></div>
+<div id="echoTray" class="hidden"></div>
+<div id="photo" class="hidden"><div class="filters"><button data-f="none" class="on">Natural</button><button data-f="warm">Warm</button><button data-f="vivid">Vivid</button><button data-f="dream">Dream</button><button data-f="frost">Frost</button><button data-f="noir">Noir</button></div><button class="shutter" id="photoShoot"></button><button class="round" id="photoX"><svg><use href="#i-x"/></svg></button><p>Drag to orbit · pinch to zoom</p></div>
 <div id="modal" class="hidden"><div class="sheet"><header><h2 id="mTitle"></h2><button class="round close" id="mClose"><svg><use href="#i-x"/></svg></button></header><div id="mBody"></div></div></div>
 <div id="spot" class="hidden"><div class="hole"></div><div class="finger">☝</div><div class="bubble"><b>Sela</b><p></p><button class="pillbtn" id="spotSkip">Skip tutorial</button></div></div>
 <div id="toasts"></div>
