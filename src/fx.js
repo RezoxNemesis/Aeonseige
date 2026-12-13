@@ -99,10 +99,10 @@ export class Debris {
         const x = ox + lx * cr + lz * sr, z = oz - lx * sr + lz * cr;
         const y = c.y + (Math.random() - 0.5) * c.sy * 0.6;
         const dx = x - ox, dz = z - oz, d = Math.hypot(dx, dz) + 0.3;
-        const s = Math.cbrt((c.sx * c.sy * c.sz) / pieces);
+        const s = Math.min(0.75, Math.cbrt((c.sx * c.sy * c.sz) / pieces));
         this.add({
           x, y, z, vx: (dx / d) * (1.5 + Math.random() * 3) * power, vy: (2 + Math.random() * 4.5) * power, vz: (dz / d) * (1.5 + Math.random() * 3) * power,
-          sx: Math.min(c.sx, s * (0.7 + Math.random() * 0.5)), sy: Math.min(c.sy, s * (0.6 + Math.random() * 0.5)), sz: Math.min(c.sz, s * (0.7 + Math.random() * 0.5)),
+          sx: Math.min(c.sx, 0.85, s * (0.7 + Math.random() * 0.5)), sy: Math.min(c.sy, 0.7, s * (0.6 + Math.random() * 0.5)), sz: Math.min(c.sz, 0.85, s * (0.7 + Math.random() * 0.5)),
           color: c.color, glow: c.glow,
         });
       }
@@ -145,7 +145,9 @@ export class Debris {
         // the island has an edge: off you go
         if (Math.hypot(d.x, d.z) > 22.5 && d.y <= d.sy) d.y -= 0.01;
       }
-      tmpM.compose(tmpV.set(d.x, d.y, d.z), tmpQ.setFromEuler(tmpE.set(d.rx, d.ry, d.rz)), tmpS.set(d.sx, d.sy, d.sz));
+      // settled rubble slowly crumbles to a low pile, so a ruined base reads as ruins, not a heap of crates
+      const k = d.rest && d.age > 4 ? Math.max(0.42, 1 - (d.age - 4) * 0.12) : 1;
+      tmpM.compose(tmpV.set(d.x, d.rest ? d.sy * 0.5 * k : d.y, d.z), tmpQ.setFromEuler(tmpE.set(d.rx, d.ry, d.rz)), tmpS.set(d.sx * k, d.sy * k, d.sz * k));
       this.mesh.setMatrixAt(n, tmpM);
       this.mesh.instanceColor.setXYZ(n, d.c[0], d.c[1], d.c[2]);
       n++;

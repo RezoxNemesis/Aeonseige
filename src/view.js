@@ -150,6 +150,7 @@ export class BaseView {
     if (a.fill) a.fill.scale.setScalar(0.4 + (it.fill ?? 0.6) * 0.8);
     if (a.atom) { a.atom.rotation.y = t * 2; a.atom.rotation.x = Math.sin(t) * 0.6; }
     if (a.gem) { a.gem.rotation.y = t * 2; a.gem.position.y = 3.8 + Math.sin(t * 2) * 0.12; }
+    if (a.crown) { a.crown.rotation.y = t * 0.8; }
     if (a.clock) a.clock.forEach((r, k) => { r.rotation.x = Math.PI / 2 + Math.sin(t * 0.7 + k) * 0.3; r.rotation.z = t * (k ? -1.4 : 0.9); });
     if (!b) {
       // home: defences slowly scan the horizon, fully charged
@@ -249,7 +250,7 @@ export class BaseView {
     const x = it.group.position.x, z = it.group.position.z;
     if (!this.quiet) {
       this.addScorch(x, z, it.size * 0.75);
-      this.debris.shatter(it.group.userData.chunks, x, z, it.group.rotation.y, 1.1, 1, it.size >= 4 ? 120 : 60);
+      this.debris.shatter(it.group.userData.chunks, x, z, it.group.rotation.y, 1.1, 1, it.size >= 4 ? 70 : 36);
       this.dust(x, z, it.size, 40);
       this.fx.burst(x, 1, z, 30, { speed: 6, life: 0.6, size: 0.35, color: [1, 0.7, 0.3], grav: 6 });
     }

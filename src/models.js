@@ -1,6 +1,7 @@
 // Procedural 3D models. Every building is merged into a few meshes (fast on phones)
 // but also keeps a list of "chunks" (its blocks) so it can shatter into real debris.
 import * as THREE from '../vendor/three.js';
+import { BUILDINGS } from './data.js';
 
 export const C = {
   sand: 0xe8cfa0, sandDark: 0xc9a874, sandDeep: 0xa8865a, stone: 0x9a8f80, stoneDark: 0x6e665c,
@@ -390,6 +391,21 @@ export function buildingModel(type, lvl = 1, clan = 0) {
         ring.position.y = 2.2 + i * 0.7; g.add(ring); anim.clock.push(ring);
       }
       h = 4; break;
+    }
+  }
+  // Level dressing shared by every building: obsidian corner studs at 6+, glowing crystal studs at 8+,
+  // and a slowly turning crystal crown at 10, so a maxed base is recognisable at a glance.
+  const bd = BUILDINGS[type];
+  if (bd && bd.size >= 2 && !['wall', 'obstacle', 'trap', 'boss'].includes(bd.cat) && lvl >= 6) {
+    const e = bd.size / 2 - 0.22;
+    for (const [x, z] of [[-e, -e], [e, -e], [-e, e], [e, e]]) {
+      k.box(C.iron, [x, 0.25, z], [0.26, 0.5, 0.26]);
+      if (lvl >= 8) k.add(new THREE.OctahedronGeometry(1, 0), 0x9fe8ff, [x, 0.66, z], [0, 0.6, 0], [0.11, 0.18, 0.11], { mat: 'glow', chunk: false });
+    }
+    if (lvl >= 10) {
+      const ck = new Kit();
+      for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; ck.add(new THREE.OctahedronGeometry(1, 0), 0xffe7a3, [Math.sin(a) * 0.32, 0, Math.cos(a) * 0.32], [0, a, 0], [0.09, 0.2, 0.09], { mat: 'glow' }); }
+      const crown = ck.build(new THREE.Group()); crown.position.y = h + 0.9; g.add(crown); anim.crown = crown;
     }
   }
   k.build(g);

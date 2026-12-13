@@ -97,7 +97,14 @@ You are a young **Chronarch**. You can see every battle from outside time: from 
 | **M2 — Story** (done) | 3 acts, 30+ islands, biomes, characters with portraits and dialogue, boss mechanics, play-based tutorial. |
 | **M3 — 4th dimension** (done) | Timeline event icons, Time Echo mode, cinematic auto-camera, photo mode, clip export, smarter AI, richer destruction, hit-stop, Core slow-mo, highlight reel. |
 | **M4 — Progression & UI** | Quests, achievements, season track, leagues, shields, base editor with layouts, new screens, music and sound expansion, Hindi option. |
-| **M5 — Art & release** | Level visuals, terrain, weather and day-night, post-processing, LOD and auto tier, stress test, signing via secrets, privacy policy, store assets. |
+| **M5 — Art & release** (done) | Level visuals, terrain, weather and day-night, post-processing, LOD and auto tier, stress test, signing via secrets, privacy policy, store assets. |
 | **M6 — Online** | Accounts, cloud save, real bases, real raids, leaderboards, clans, chat, donations, wars, server-side verification (needs one backend account). |
 
 **Economy model** (from `tests/run.mjs`): Core 1→2 takes about 0.5 h of play, Core 9→10 about 140 h, and the whole game about 280 h.
+
+## Release (M5)
+- Test APKs (every push) are signed with the public development key in `android/aeon-release.keystore`, so each one installs over the last. Never upload these to the Play Store.
+- Store bundles (`AeonSiege-store.aab`) are signed with the upload key, which lives only in GitHub Secrets `AEON_KEYSTORE_B64` and `AEON_KEY_PASS`. CI skips the bundle when the secrets are missing.
+- Version: `versionCode` = CI run number, `versionName` = 1.0.<run>. Target API 36 (Play requirement from 31 Aug 2026).
+- Store assets: `store/` (privacy policy, listing text, data-safety answers, icon, feature graphic, six screenshots).
+- Performance: auto tier steps down pixel ratio, then bloom, then shadows when fps < 40/45/34. Below High the shadow map is cached (refreshed every 4 frames in battle, 15 at home) and troops use blob shadows. Stress test: 150 troops vs a 193-building base, 0.4 ms per sim step.

@@ -17,7 +17,7 @@ export class Post {
     this.quad.frustumCulled = false;
     this.fs = new THREE.Scene(); this.fs.add(this.quad);
     this.bright = new THREE.ShaderMaterial({
-      uniforms: { tSrc: { value: null }, uThresh: { value: 1.15 } }, vertexShader: VERT, depthTest: false, depthWrite: false,
+      uniforms: { tSrc: { value: null }, uThresh: { value: 1.35 } }, vertexShader: VERT, depthTest: false, depthWrite: false,
       fragmentShader: `uniform sampler2D tSrc; uniform float uThresh; varying vec2 vUv;
         void main(){ vec3 c = texture2D(tSrc, vUv).rgb; float l = dot(c, vec3(0.2126,0.7152,0.0722));
           gl_FragColor = vec4(c * smoothstep(uThresh, uThresh + 1.2, l), 1.0); }`,
@@ -31,7 +31,7 @@ export class Post {
           gl_FragColor = vec4(c, 1.0); }`,
     });
     this.comp = new THREE.ShaderMaterial({
-      uniforms: { tScene: { value: null }, tBloom: { value: null }, uBloom: { value: 0.55 }, uAspect: { value: 1 } }, vertexShader: VERT,
+      uniforms: { tScene: { value: null }, tBloom: { value: null }, uBloom: { value: 0.42 }, uAspect: { value: 1 } }, vertexShader: VERT,
       depthTest: false, depthWrite: false, toneMapped: true,
       fragmentShader: `uniform sampler2D tScene, tBloom; uniform float uBloom, uAspect; varying vec2 vUv;
         void main(){ vec3 c = texture2D(tScene, vUv).rgb + texture2D(tBloom, vUv).rgb * uBloom;
