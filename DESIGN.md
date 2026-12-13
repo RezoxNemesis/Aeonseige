@@ -98,7 +98,7 @@ You are a young **Chronarch**. You can see every battle from outside time: from 
 | **M3 — 4th dimension** (done) | Timeline event icons, Time Echo mode, cinematic auto-camera, photo mode, clip export, smarter AI, richer destruction, hit-stop, Core slow-mo, highlight reel. |
 | **M4 — Progression & UI** | Quests, achievements, season track, leagues, shields, base editor with layouts, new screens, music and sound expansion, Hindi option. |
 | **M5 — Art & release** (done) | Level visuals, terrain, weather and day-night, post-processing, LOD and auto tier, stress test, signing via secrets, privacy policy, store assets. |
-| **M6 — Online** | Accounts, cloud save, real bases, real raids, leaderboards, clans, chat, donations, wars, server-side verification (needs one backend account). |
+| **M6 — Online** (done) | Accounts, cloud save, real bases, real raids, leaderboards, clans, chat, donations, wars, server-side verification (needs one backend account). |
 
 **Economy model** (from `tests/run.mjs`): Core 1→2 takes about 0.5 h of play, Core 9→10 about 140 h, and the whole game about 280 h.
 
@@ -108,3 +108,12 @@ You are a young **Chronarch**. You can see every battle from outside time: from 
 - Version: `versionCode` = CI run number, `versionName` = 1.0.<run>. Target API 36 (Play requirement from 31 Aug 2026).
 - Store assets: `store/` (privacy policy, listing text, data-safety answers, icon, feature graphic, six screenshots).
 - Performance: auto tier steps down pixel ratio, then bloom, then shadows when fps < 40/45/34. Below High the shadow map is cached (refreshed every 4 frames in battle, 15 at home) and troops use blob shadows. Stress test: 150 troops vs a 193-building base, 0.4 ms per sim step.
+
+## Online (M6)
+- Server: `server/worker.js` (Cloudflare Worker) + D1 database `aeonsiege` (schema in `server/migrations`). Config in `wrangler.toml`. Free tier.
+- Accounts are anonymous: id + secret token (only its SHA-256 is stored). No email.
+- Cloud save, real-player matchmaking (trophy range widens 250 → 600 → 1500 → any), raids with full replays, revenge, shields, 4-minute attack lock.
+- Server-side verification: the server picks the seed, keeps the defender's base, re-runs the battle with the same `src/sim.js`, checks the army against the attacker's lab levels, housing, power slots, heroes and Keep room. Stars, loot and trophies come only from the server's run.
+- Clans (30 members), chat (200 chars, 1.5 s rate limit, last 200 kept), troop requests (20-minute cooldown) and donations, clan wars (24 h, 2 attacks each, best stars per target), global player and clan leaderboards, account deletion.
+- Offline fallback: with no account or no network the game plays as before (AI rivals, AI raids). If no real player is free, a training rival is offered.
+- Tests: `npx wrangler dev --local` then `node tests/server.mjs` (44 checks, including server/client result equality and cheating attempts).

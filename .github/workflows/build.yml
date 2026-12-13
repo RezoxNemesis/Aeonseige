@@ -23,6 +23,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Game tests
+        run: node tests/run.mjs
       - name: Bundle the game into one offline file
         run: |
           npm i --no-save esbuild@0.24.0 @fontsource/rajdhani@5.3.1 @fontsource/cinzel@5.3.1
@@ -84,3 +86,17 @@ jobs:
             out/AeonSiege.apk
             out/AeonSiege.html
             out/AeonSiege-store.aab
+
+  # Optional: deploys the online server when a CLOUDFLARE_API_TOKEN secret exists.
+  # (Or connect this repo in the Cloudflare dashboard: Workers > Import a repository. It reads wrangler.toml.)
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy the Aeon Siege server
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "No CLOUDFLARE_API_TOKEN secret: skipping."; exit 0; fi
+          npx --yes wrangler@4 d1 migrations apply aeonsiege --remote
+          npx --yes wrangler@4 deploy

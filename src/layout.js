@@ -172,3 +172,8 @@ export function rivalIdentity(seed) {
   const pick = (a) => a[Math.floor(r() * a.length)];
   return { name: pick(P) + pick(S), clan: `${pick(A)} ${pick(B)}`, emblem: Math.floor(r() * 8), color: Math.floor(r() * 6) };
 }
+
+// The exact base a battle runs on (shared by the game and the online server, so both simulate the same thing).
+export function toBattleBase(buildings, loot, garrison = {}, garrisonLvl = 1) {
+  return { buildings: buildings.filter((b) => BUILDINGS[b.type]?.cat !== 'obstacle').map(({ type, lvl, x, z }) => ({ type, lvl: Math.max(1, lvl), x, z })), loot, garrison: garrison || {}, garrisonLvl: garrisonLvl || 1, boss: undefined, limit: undefined };
+}

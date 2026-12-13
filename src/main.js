@@ -14,6 +14,8 @@ import { installFourD } from './fourd.js';
 import * as Prog from './progression.js';
 import { setLang, tr } from './i18n.js';
 import { Post } from './post.js';
+import * as Net from './online.js';
+import { installNet } from './netui.js';
 import { LEAGUES } from './data.js';
 import * as St from './state.js';
 
@@ -109,6 +111,7 @@ class Game {
     if (!this.data.welcomed && !this.data.tutDone) this.homeTutorial();
     else if (!this.data.welcomed) this.welcome();
     this.checkRaid();
+    this.netStart();
     const wk = Prog.weeklyLeague();
     if (wk) setTimeout(() => this.toast(`Weekly ${wk.league} league reward: +${wk.shards} Chrono Shards`, 'good'), 1500);
   }
@@ -739,6 +742,8 @@ class Game {
         <span>League</span><div style="color:${lg.color}"><b>${lg.name}</b> · ${d.trophies} trophies</div><span>Aeon Core</span><div>${St.coreLevel()}</div>
         <span>Victories</span><div>${d.wins} of ${d.attacks} attacks</div><span>Story</span><div>★ ${Object.values(d.campaign).reduce((a, b) => a + b, 0)} / ${ISLANDS.length * 3}</div>
         <span>Destroyed</span><div>${fmt(d.destroyed)} buildings · ${fmt(stats.cores || 0)} Cores</div><span>Defences won</span><div>${stats.defended || 0}</div><span>Time Echoes</span><div>${stats.echoes || 0}</div></div></div></div>`;
+    } else if (tab === 'lb' && Net.isOn()) {
+      body = '<div id="netLb"><p class="sub">Loading the global board…</p></div>';
     } else if (tab === 'lb') {
       // offline leaderboard: rivals around you (online boards arrive with online play)
       const rows = [];
@@ -750,6 +755,7 @@ class Game {
       body = `<div class="rowlist">${LEAGUES.map(([t, n, c], i) => `<div class="row ${lg.name === n ? 'me' : ''}" style="${lg.name === n ? 'border-color:var(--gold)' : ''}"><b style="color:${c};width:90px">${n}</b><div class="grow"><small>From ${t} trophies</small></div><span>${ico('shard')} ${[5, 15, 30, 60, 100, 160, 250][i]} every week</span></div>`).join('')}</div>`;
     }
     this.modal('Chronarch', `<div class="tabs">${tabs}</div>${body}`);
+    if ($('netLb')) this.netLeaderboard($('netLb'));
     $('mBody').querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { this.audio.click(); this.profileModal(b.dataset.tab); }));
   }
   heroHall() {
@@ -928,7 +934,12 @@ class Game {
       <b>Room</b> <span class="sub" style="display:inline">${used} / ${room}</span><div class="capbar"><em style="width:${(used / Math.max(1, room)) * 100}%"></em></div>
       <div class="queue">${list}</div>
       <div class="btns"><button class="pillbtn gold" id="reqK">${wait > 0 ? 'Clanmates arrive in ' + fmtT(wait / 1000) : 'Request reinforcements'}</button></div>`);
-    $('reqK').onclick = () => { const e = St.requestReinforcements(); if (e) { this.toast(e, 'err'); this.audio.error(); } else { this.audio.horn(); St.save(); this.keepModal(); this.toast('Your clan sent troops!', 'good'); } };
+    $('reqK').onclick = async () => {
+      if (Net.isOn()) {
+        if (!this.netClan) return this.toast('Join a clan to ask for troops', 'err');
+        try { await Net.request(Math.max(1, St.keepRoom())); this.audio.horn(); this.toast('Request sent. Clanmates fill your Keep.', 'good'); } catch (e) { this.toast(e.message, 'err'); }
+        return;
+      } const e = St.requestReinforcements(); if (e) { this.toast(e, 'err'); this.audio.error(); } else { this.audio.horn(); St.save(); this.keepModal(); this.toast('Your clan sent troops!', 'good'); } };
   }
   attackModal() {
     const d = this.data;
@@ -938,13 +949,14 @@ class Game {
     this.modal('Attack', `${armyN === 0 ? `<p class="desc" style="color:#ffb3a8">You have no troops. Open <b>Army</b> to summon some first.</p>` : ''}
       <div class="big3">
         <div class="mode b"><h3>The Shattered Path</h3><p>12 islands, each with a story. Earn stars, loot and Chrono Shards.</p><button class="pillbtn gold go" id="goCamp">${next < 0 ? 'Replay' : 'Island ' + (next + 1)}</button></div>
-        <div class="mode a"><h3>Rival Clans</h3><p>Find a real-sized rival island your level. Steal their loot and win trophies.</p><button class="pillbtn gold go" id="goRival">${ico('sun')} ${cost} · Find a match</button></div>
+        <div class="mode a"><h3>Rival Clans</h3><p>${Net.isOn() ? 'Attack a real player near your trophies. Every result is checked by the server.' : 'Find a real-sized rival island your level. Steal their loot and win trophies.'}</p><button class="pillbtn gold go" id="goRival">${ico('sun')} ${cost} · Find a match</button></div>
         <div class="mode c"><h3>Friendly Challenge</h3><p>Paste a friend's base code and attack their exact layout. Nothing is lost.</p><button class="pillbtn go" id="goFriend">Enter a code</button></div>
       </div>`);
     $('goCamp').onclick = () => this.campaignModal();
     $('goRival').onclick = () => {
       if (!armyN) return this.toast('Summon troops first', 'err');
       if (!St.spend({ n: cost, k: 'sun' })) return this.toast('Not enough Sunstone', 'err');
+      if (Net.isOn()) return this.netMatch();
       const r = findRival(St.coreLevel(), d.trophies, (Math.random() * 1e9) >>> 0);
       this.startBattle({ kind: 'rival', buildings: r.buildings, loot: r.loot, title: r.name, sub: `${r.clan} · ${r.trophies} trophies`, emblem: r.emblem, color: r.color, rival: r });
     };
@@ -1049,7 +1061,8 @@ class Game {
       this.startBattle({ kind: 'friendly', buildings: b, loot: { sun: 0, aether: 0 }, title: "Friend's citadel", sub: 'Friendly challenge', emblem: 0, color: 2 });
     };
   }
-  clanModal() {
+  clanModal(create) {
+    if (Net.isOn() && !create) return this.clanHall();
     const d = this.data;
     const c = d.clan || { name: '', emblem: 0, color: 0 };
     this.tmpClan = { ...c };
@@ -1063,9 +1076,10 @@ class Game {
       $('cName').oninput = (e) => (this.tmpClan.name = e.target.value);
       $('mBody').querySelectorAll('[data-em]').forEach((b) => (b.onclick = () => { this.tmpClan.emblem = +b.dataset.em; this.tmpClan.name = $('cName').value; draw(); }));
       $('mBody').querySelectorAll('[data-col]').forEach((b) => (b.onclick = () => { this.tmpClan.color = +b.dataset.col; this.tmpClan.name = $('cName').value; draw(); }));
-      $('cSave').onclick = () => {
+      $('cSave').onclick = async () => {
         const n = $('cName').value.trim();
         if (!n) return this.toast('Give your clan a name', 'err');
+        if (Net.isOn()) { try { await this.netFoundClan({ ...this.tmpClan, name: n }); } catch (e) { return this.toast(e.message, 'err'); } St.save(); this.rebuildHome(); this.makeThumbs(); this.toast(`${EMBLEMS[this.tmpClan.emblem]} ${n} rises!`, 'good'); return this.clanHall(); }
         d.clan = { ...this.tmpClan, name: n };
         St.save(); this.audio.upgrade(); this.closeModal(); this.rebuildHome(); this.makeThumbs(); this.refreshHud(true);
         this.toast(`${EMBLEMS[d.clan.emblem]} ${n} rises!`, 'good');
@@ -1086,6 +1100,7 @@ class Game {
     $('mBody').querySelectorAll('[data-rev]').forEach((b) => (b.onclick = () => {
       const l = d.log[+b.dataset.rev];
       if (!Object.values(d.army.troops).some((n) => n > 0)) return this.toast('Summon troops first', 'err');
+      if (l.online && Net.isOn()) return this.netRevenge(l);
       const r = findRival(St.coreLevel(), d.trophies, l.seed);
       this.startBattle({ kind: 'rival', buildings: r.buildings, loot: r.loot, title: l.name, sub: `${l.clan} · Revenge!`, emblem: l.emblem, color: l.color, rival: r });
     }));
@@ -1093,6 +1108,7 @@ class Game {
   settingsModal() {
     const s = this.data.settings;
     this.modal('Settings', `<div class="kv" style="grid-template-columns:auto 1fr;gap:14px 18px;align-items:center;font-size:17px">
+      ${this.onlineSettings()}
       <span>Name</span><div><input id="sName" maxlength="14" value="${this.data.name}" style="width:220px;font-size:17px;padding:6px 10px"></div>
       <span>Graphics</span><div class="seg" id="sQ" style="max-width:340px">${['auto', 'low', 'medium', 'high'].map((q) => `<button data-q="${q}" class="${s.quality === q ? 'on' : ''}">${q}</button>`).join('')}</div>
       <span>Sound</span><div><input type="range" id="sVol" min="0" max="1" step="0.05" value="${s.sound}" style="max-width:340px;--p:${s.sound * 100}%"></div>
@@ -1104,6 +1120,7 @@ class Game {
     $('sName').onchange = (e) => { this.data.name = e.target.value.trim() || 'Chronarch'; St.save(); this.refreshHud(true); };
     $('sQ').querySelectorAll('button').forEach((b) => (b.onclick = () => { s.quality = b.dataset.q; St.save(); this.settingsModal(); this.toast('Restart the game to apply', ''); }));
     $('sVol').oninput = (e) => { s.sound = +e.target.value; e.target.style.setProperty('--p', s.sound * 100 + '%'); this.audio.setVolume(s.sound); St.save(); };
+    this.bindOnlineSettings();
     $('dnOn').onclick = () => { s.daynight = true; St.save(); this.settingsModal(); if (this.mode === 'home') this.world.setBiome(this.homeSky()); };
     $('dnOff').onclick = () => { s.daynight = false; St.save(); this.settingsModal(); if (this.mode === 'home') this.world.setBiome(this.homeSky()); };
     $('lEn').onclick = () => { s.lang = 'en'; St.save(); location.reload(); };
@@ -1130,7 +1147,7 @@ class Game {
     if (opts.mod === 'heroTrial') { army.troops = {}; army.powers = {}; army.keep = {}; if (!Object.keys(army.heroes).length) army.heroes = { kairo: 4, valka: 3 }; }
     this.world.setBiome(opts.biome || 'meadow');
     this.audio.setTheme(opts.biome && opts.biome !== 'meadow' ? opts.biome : 'battle', true);
-    const seed = (Math.random() * 1e9) >>> 0;
+    const seed = opts.seed ?? ((Math.random() * 1e9) >>> 0);
     const base = { buildings: opts.buildings.filter((b) => BUILDINGS[b.type]?.cat !== 'obstacle').map(({ type, lvl, x, z }) => ({ type, lvl: Math.max(1, lvl), x, z })), loot: opts.loot, garrison: opts.garrison || {}, garrisonLvl: opts.garrisonLvl || 1, boss: opts.boss, limit: opts.limit };
     this.sim = createBattle(base, army, seed);
     this.rec = { base, army: JSON.parse(JSON.stringify(army)), seed, inputs: [], title: `You vs ${opts.title}`, clan: opts.color, biome: opts.biome || 'meadow', mine: true, kind: opts.kind, index: opts.index };
@@ -1351,6 +1368,13 @@ class Game {
         shards = c.reward[2]; d.res.shard += shards;
         msg = 'First victory bonus!';
       }
+    } else if (o.kind === 'online') {
+      tro = this.netTrophies(o, r.stars, d.trophies);
+      d.trophies = Math.max(0, d.trophies + tro);
+      if (r.stars === 3) { shards = 5; d.res.shard += 5; }
+      this.netSubmit(o, r, tro);
+    } else if (o.kind === 'war') {
+      this.netSubmit(o, r, 0);
     } else if (o.kind === 'rival') {
       tro = r.stars ? 8 + r.stars * 6 : -10;
       d.trophies = Math.max(0, d.trophies + tro);
@@ -1381,7 +1405,7 @@ class Game {
     this.modal(win ? 'Victory' : 'Defeat', `<div class="result"><h1 class="${win ? 'win' : 'lose'}">${win ? 'Victory' : 'Defeat'}</h1>
       <div class="stars">${[0, 1, 2].map((k) => `<svg class="${k < r.stars ? 'on' : ''}" style="animation-delay:${k * 0.25}s"><use href="#i-star"/></svg>`).join('')}</div>
       <p class="sub" style="justify-content:center;font-size:16px">${r.pct}% destroyed${s.coreDown ? ' · Aeon Core fell' : ''}${msg ? ' · ' + msg : ''}</p>
-      <div class="loot"><span>${ico('sun')}<b>${fmt(lootSun)}</b></span><span>${ico('aether')}<b>${fmt(lootAe)}</b></span>${shards ? `<span>${ico('shard')}<b>${shards}</b></span>` : ''}${o.kind === 'rival' ? `<span>${ico('#i-trophy')}<b>${tro > 0 ? '+' : ''}${tro}</b></span>` : ''}</div>
+      <div class="loot"><span>${ico('sun')}<b>${fmt(lootSun)}</b></span><span>${ico('aether')}<b>${fmt(lootAe)}</b></span>${shards ? `<span>${ico('shard')}<b>${shards}</b></span>` : ''}${o.kind === 'rival' || o.kind === 'online' ? `<span>${ico('#i-trophy')}<b>${tro > 0 ? '+' : ''}${tro}</b></span>` : ''}</div>
       <div class="btns"><button class="pillbtn" id="rWatch">${ico('#i-rewind')} Relive on the Timeline</button><button class="cta" id="rHome">Return home</button></div></div>`);
     $('mClose').classList.add('hidden');
     if (o.kind === 'campaign' && ISLANDS[o.index + 1] && win) {
@@ -1535,6 +1559,7 @@ class Game {
   // ------------------------------------------------------------ raids on you
   checkRaid() {
     const d = this.data;
+    if (Net.isOn()) return; // online: real players raid you instead
     if (this.mode !== 'home' || Date.now() < d.nextRaid || d.base.length < 6 || Prog.shieldLeft() > 0) return;
     const strength = Math.max(1, Math.min(10, St.coreLevel() - 0.3 + Math.random() * 0.8 + d.trophies / 4000));
     const seed = (Math.random() * 1e9) >>> 0;
@@ -1709,6 +1734,7 @@ function ago(t) {
 }
 
 installFourD(Game.prototype);
+installNet(Game.prototype, EMBLEMS);
 const game = new Game();
 window.game = game;
 game.boot();

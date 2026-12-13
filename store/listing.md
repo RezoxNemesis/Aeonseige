@@ -30,7 +30,7 @@ Play in English or Hindi. Portrait and landscape.
 
 **Category:** Strategy · **Tags:** Base building, Real-time strategy, Fantasy
 **Content rating:** fantasy violence, no blood, no gambling, no purchases (expected: PEGI 7 / Everyone 10+)
-**Privacy policy URL:** host store/privacy.html (for example with GitHub Pages: https://rezoxnemesis.github.io/Aeonseige/privacy.html)
+**Privacy policy URL:** https://aeon-siege.prakasharuntandon634.workers.dev/privacy (served by the game server)
 **Contact email:** (your email, required by Play)
 
 ## Data safety form answers

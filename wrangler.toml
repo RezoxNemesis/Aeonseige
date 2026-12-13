@@ -1,0 +1,12 @@
+# Aeon Siege online server (Cloudflare Workers + D1, free tier)
+name = "aeon-siege"
+main = "server/worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+rules = [{ type = "Text", globs = ["**/*.html"], fallthrough = true }]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "aeonsiege"
+database_id = "a11def3a-b3ab-4b62-ab7d-f1d5aad4e754"
+migrations_dir = "server/migrations"

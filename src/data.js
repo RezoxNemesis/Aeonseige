@@ -186,3 +186,6 @@ export function league(t) {
   LEAGUES.forEach((x, k) => { if (t >= x[0]) { l = x; i = k; } });
   return { name: l[1], color: l[2], index: i };
 }
+
+// trophies won (or lost) by an attacker with `a` trophies against a defender with `d` (shared with the online server)
+export const trophyGain = (stars, a, d) => (stars ? Math.max(4, Math.round(8 + stars * 6 + (d - a) / 60)) : -Math.max(4, Math.round(10 + (a - d) / 80)));
