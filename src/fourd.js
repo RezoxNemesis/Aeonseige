@@ -4,6 +4,7 @@ import { BUILDINGS, HEROES, POWERS, TICK } from './data.js';
 import { createBattle, applyInput, step } from './sim.js';
 import { OFF } from './view.js';
 import * as St from './state.js';
+import * as Prog from './progression.js';
 
 const $ = (id) => document.getElementById(id);
 const FILTERS = {
@@ -132,6 +133,7 @@ export function installFourD(G) {
     const inputs = [...rec.inputs.filter((i) => i.tick <= tick && i.k !== 'end'), inp, ...rec.inputs.filter((i) => i.tick > tick && i.k !== 'end')];
     const echo = { ...rec, army, inputs, title: 'Time Echo · ' + rec.title.replace(/^Time Echo · /, ''), echoed: true, echoOf: rec };
     rec.echoed = true;
+    Prog.track('echoes');
     const before = this.analyzeReplay(rec).result, after = this.analyzeReplay(echo).result;
     St.save();
     this.startReplay(echo);
@@ -178,6 +180,7 @@ export function installFourD(G) {
     ctx.font = `700 ${h}px Cinzel, serif`; ctx.fillStyle = 'rgba(255,231,163,0.85)'; ctx.textAlign = 'right';
     ctx.fillText('AEON SIEGE', c.width - h, c.height - h);
     $('flash').style.background = '#fff'; $('flash').style.opacity = 0.8; setTimeout(() => { $('flash').style.opacity = 0; $('flash').style.background = ''; }, 120);
+    Prog.track('photos');
     this.audio.tone(1800, 0.05, 'square', 0.06); this.audio.burst(0.12, 3000, 2, 0.12, 'highpass', 1);
     c.toBlob((b) => this.saveBlob(`AeonSiege-${Date.now()}.jpg`, 'image/jpeg', b), 'image/jpeg', 0.92);
   };

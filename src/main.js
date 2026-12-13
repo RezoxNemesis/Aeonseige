@@ -11,6 +11,9 @@ import { CAMPAIGN, campaignBase, findRival, simulateRaid } from './content.js';
 import { ISLANDS, ACTS, CHARACTERS, biomeOf } from './story.js';
 import { PORTRAITS } from './portraits.js';
 import { installFourD } from './fourd.js';
+import * as Prog from './progression.js';
+import { setLang, tr } from './i18n.js';
+import { LEAGUES } from './data.js';
 import * as St from './state.js';
 
 const $ = (id) => document.getElementById(id);
@@ -57,6 +60,7 @@ class Game {
     this.rig.onDragMove = (x, y) => this.dragMove(x, y);
     this.rig.onDragEnd = (x, y, moved) => this.dragEnd(x, y, moved);
     this.bindUI();
+    setLang(this.data.settings.lang || 'en');
     this.thumbs = {};
     this.renderer.setAnimationLoop(() => this.frame());
   }
@@ -98,6 +102,8 @@ class Game {
     if (!this.data.welcomed && !this.data.tutDone) this.homeTutorial();
     else if (!this.data.welcomed) this.welcome();
     this.checkRaid();
+    const wk = Prog.weeklyLeague();
+    if (wk) setTimeout(() => this.toast(`Weekly ${wk.league} league reward: +${wk.shards} Chrono Shards`, 'good'), 1500);
   }
 
   // thumbnails of every building and troop for the menus
@@ -166,6 +172,7 @@ class Game {
     this.view.setBase(this.homeRecords(), { clan: this.data.clan?.color || 0 });
     this.scaffold();
     this.world.setBiome('meadow');
+    this.audio.setTheme('home');
     this.paused = false; this.cineSpin = false;
     $('scene').classList.add('hidden');
     this.mask.visible = false;
@@ -236,6 +243,7 @@ class Game {
     if (this.mode === 'replay') return this.replayTap(x, y);
   }
   homeTap(x, y) {
+    if (this.editing) return this.editTap(x, y);
     if (this.placing) { const g = this.rig.ground(x, y); if (g) this.movePlacing(g); return; }
     // collect bubbles first
     const b = this.pickBuilding(x, y);
@@ -336,13 +344,14 @@ class Game {
     this.modal(`Upgrade to level ${next}`, `<div class="split"><div style="text-align:center"><img src="${this.thumbs[b.type]}" style="width:190px"></div><div><h3 style="margin:4px 0;font-family:Cinzel">${d.name}</h3>${extra}<div class="kv">${rows.map(([k, v]) => `<span>${k}</span><div>${v}</div>`).join('')}</div>
       <div class="btns" style="justify-content:flex-start"><button class="pillbtn gold" id="doUp">${ico(c.k)} ${fmt(c.n)} · Upgrade</button></div></div></div>`);
     $('doUp').onclick = () => {
-      if (St.upgrade(b)) { this.audio.build(); St.save(); this.closeModal(); this.rebuildHome(); this.toast(b.upg ? `Builders started on the ${d.name}` : `${d.name} upgraded!`, 'good'); this.refreshHud(true); }
+      if (St.upgrade(b)) { Prog.track('upgrade'); this.audio.build(); St.save(); this.closeModal(); this.rebuildHome(); this.toast(b.upg ? `Builders started on the ${d.name}` : `${d.name} upgraded!`, 'good'); this.refreshHud(true); }
     };
   }
   collect(b) {
     const got = St.collect(b);
     const key = b.type === 'mine' ? 'sun' : 'aether';
     if (got > 0) {
+      Prog.track('collect', got);
       this.audio.coin();
       this.floatText(b, `+${fmt(got)}`, key);
       $(key === 'sun' ? 'rSun' : 'rAe').classList.add('bump');
@@ -432,6 +441,7 @@ class Game {
     this.refreshHud(true);
   }
   dragStart(x, y) {
+    if (this.mode === 'home' && this.editing) return this.editDragStart(x, y);
     if (this.mode === 'home' && this.placing) {
       const g = this.rig.ground(x, y);
       if (!g) return false;
@@ -447,6 +457,7 @@ class Game {
     return false;
   }
   dragMove(x, y) {
+    if (this.editing) return this.editDragMove(x, y);
     const g = this.rig.ground(x, y);
     if (!g) return;
     if (this.mode === 'home' && this.placing) {
@@ -458,7 +469,7 @@ class Game {
       if (!this.dragDeployAt || g.distanceTo(this.dragDeployAt) > 0.7) this.deployAt(g, true);
     }
   }
-  dragEnd() { this.dragDeployAt = null; }
+  dragEnd() { this.dragDeployAt = null; if (this.editing) this.editDragEnd(); }
 
   // ------------------------------------------------------------ HUD
   refreshHud(force) {
@@ -481,6 +492,10 @@ class Game {
     $('pClan').textContent = d.clan ? `${EMBLEMS[d.clan.emblem]} ${d.clan.name}` : '';
     const q = d.queue.length;
     $('armyBadge').classList.toggle('hidden', !q); $('armyBadge').textContent = q;
+    const qn = Prog.attentionCount();
+    $('questBadge').classList.toggle('hidden', !qn); $('questBadge').textContent = qn;
+    const sh = Prog.shieldLeft();
+    $('shieldPill').classList.toggle('hidden', !sh || this.mode !== 'home'); if (sh) $('shieldT').textContent = 'Shield ' + fmtT(sh / 1000);
     const unseen = d.log.filter((l) => !l.seen).length;
     $('logBadge').classList.toggle('hidden', !unseen); $('logBadge').textContent = unseen;
     if (this.selected) this.updateSelStatus();
@@ -666,18 +681,208 @@ class Game {
       const c = '#' + new THREE.Color(p.color).getHexString();
       return `<button class="tile ${lock ? 'lock' : ''}" data-power="${k}"><div style="width:64px;height:64px;margin:14px 0;border-radius:50%;color:${c};background:radial-gradient(circle at 35% 30%,#fff,${c} 60%);box-shadow:0 0 24px ${c}"></div><b>${p.name}</b><div class="meta">${lock ? `Aeon Core ${p.core}` : `Have ${d.army.powers[k] || 0}`}</div><div class="cost">${ico('aether')}${p.cost}</div></button>`;
     }).join('');
-    this.modal('Army', `<div class="split" style="align-items:end"><div><b>Army room</b> <span class="sub" style="display:inline">${used} ready + ${q} summoning / ${cap}</span><div class="capbar"><em style="width:${Math.min(100, ((used + q) / Math.max(1, cap)) * 100)}%"></em></div></div>
+    this.modal('Army', `<div class="btns" style="justify-content:flex-start;margin:0 0 10px"><button class="pillbtn gold" id="openHeroes">♛ Hero Hall</button>${St.keepLevel() ? '<button class="pillbtn" id="openKeep">Clan Keep</button>' : ''}${St.labLevel() ? '<button class="pillbtn" id="openLab">Laboratory</button>' : ''}</div><div class="split" style="align-items:end"><div><b>Army room</b> <span class="sub" style="display:inline">${used} ready + ${q} summoning / ${cap}</span><div class="capbar"><em style="width:${Math.min(100, ((used + q) / Math.max(1, cap)) * 100)}%"></em></div></div>
       <div style="text-align:right">${d.queue.length ? `<button class="pillbtn gold" id="trainNow">${ico('shard')} ${St.shardsFor(left)} · Finish now</button>` : ''}</div></div>
       <div class="queue">${qhtml}</div>
       <div class="grid">${troops}</div>
       <h3 style="font-family:Cinzel;color:var(--violet);margin:16px 0 8px">Chrono Powers <span class="sub" style="display:inline">${ps}/${St.powerSlots()} slots · Laboratory upgrades them</span></h3>
       <div class="grid">${powers}</div>`);
     const body = $('mBody');
-    body.querySelectorAll('[data-train]').forEach((b) => (b.onclick = () => { const e = St.train(b.dataset.train); if (e) { this.toast(e, 'err'); this.audio.error(); } else { this.audio.click(); St.save(); this.armyModal(); this.refreshHud(true); } }));
+    body.querySelectorAll('[data-train]').forEach((b) => (b.onclick = () => { const e = St.train(b.dataset.train); if (e) { this.toast(e, 'err'); this.audio.error(); } else { Prog.track('train'); this.audio.click(); St.save(); this.armyModal(); this.refreshHud(true); } }));
     body.querySelectorAll('[data-un]').forEach((b) => (b.onclick = () => { St.untrain(+b.dataset.un); St.save(); this.armyModal(); }));
     body.querySelectorAll('[data-power]').forEach((b) => (b.onclick = () => { const e = St.buyPower(b.dataset.power); if (e) { this.toast(e, 'err'); this.audio.error(); } else { this.audio.power(b.dataset.power); St.save(); this.armyModal(); this.refreshHud(true); } }));
+    $('openHeroes').onclick = () => this.heroHall();
+    if ($('openKeep')) $('openKeep').onclick = () => this.keepModal();
+    if ($('openLab')) $('openLab').onclick = () => this.labModal();
     if ($('trainNow')) $('trainNow').onclick = () => { if (St.trainNow()) { this.audio.upgrade(); St.save(); this.armyModal(); } else { this.toast('Not enough Chrono Shards', 'err'); } };
   }
+  // ------------------------------------------------------------ quests, season, achievements
+  questsModal(tab = 'daily') {
+    this.modalKind = 'quests';
+    const tabs = [['daily', 'Daily quests'], ['season', 'Season'], ['ach', 'Achievements']].map(([k, n]) => `<button data-tab="${k}" class="${k === tab ? 'on' : ''}">${n}</button>`).join('');
+    let body = '';
+    if (tab === 'daily') {
+      const left = 86400000 - (Date.now() % 86400000);
+      body = Prog.quests().map((q, i) => `<div class="qrow ${q.done ? 'done' : ''}"><div class="grow"><b>${q.def.text.replace('{n}', fmt(q.need))}</b><small class="sub">+${q.def.xp} season XP · ${ico(q.def.reward[1])} ${fmt(q.def.reward[0])}</small><div class="capbar"><em style="width:${(q.have / q.need) * 100}%"></em></div></div>
+        ${q.claimed ? '<span class="sub">Claimed</span>' : `<button class="pillbtn ${q.done ? 'gold' : ''}" data-q="${i}" ${q.done ? '' : 'disabled'}>${q.done ? 'Claim' : `${fmt(q.have)}/${fmt(q.need)}`}</button>`}</div>`).join('') + `<p class="sub">New quests in ${fmtT(left / 1000)}</p>`;
+    } else if (tab === 'season') {
+      const st = Prog.season();
+      body = `<div class="kv" style="margin-bottom:10px"><span>Tier</span><div><b>${st.tier}</b> / ${Prog.SEASON_TIERS.length}</div><span>Next tier</span><div><div class="capbar" style="margin:4px 0;max-width:300px"><em style="width:${st.need ? (st.into / st.need) * 100 : 100}%"></em></div>${st.into}/${st.need} XP</div><span>Season ends</span><div>${fmtT((st.ends - Date.now()) / 1000)}</div></div>
+        <div class="season">${Prog.SEASON_TIERS.map((T, i) => { const got = i < st.tier, cl = st.claimed.includes(i); return `<button class="tier ${got ? 'got' : 'lock'} ${cl ? 'claimed' : ''}" data-s="${i}"><span class="n">${i + 1}</span>${ico(T.reward[1])}<b>${fmt(T.reward[0])}</b><small>${cl ? 'Claimed' : got ? 'Claim!' : T.xp + ' XP'}</small></button>`; }).join('')}</div>
+        <p class="sub">Earn season XP from quests and battles. Every reward is free.</p>`;
+    } else {
+      body = Prog.ACHIEVEMENTS.map((a) => { const st = Prog.achievementState(a); const done = st.got >= a.tiers.length; return `<div class="qrow ${st.ready ? 'done' : ''}"><div class="grow"><b>${a.name} ${'★'.repeat(st.got)}${'☆'.repeat(a.tiers.length - st.got)}</b><small class="sub">${a.text}: ${fmt(st.have)}${done ? '' : ' / ' + fmt(st.next)}</small>${done ? '' : `<div class="capbar"><em style="width:${Math.min(100, (st.have / st.next) * 100)}%"></em></div>`}</div>${done ? '<span class="sub">Complete</span>' : `<button class="pillbtn ${st.ready ? 'gold' : ''}" data-a="${a.id}" ${st.ready ? '' : 'disabled'}>${ico('shard')} ${st.reward}</button>`}</div>`; }).join('');
+    }
+    this.modal('Quests', `<div class="tabs">${tabs}</div>${body}`);
+    const B = $('mBody');
+    B.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { this.audio.click(); this.questsModal(b.dataset.tab); }));
+    B.querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => { if (Prog.claimQuest(+b.dataset.q)) { this.audio.coin(); this.questsModal('daily'); this.refreshHud(true); } }));
+    B.querySelectorAll('[data-s]').forEach((b) => (b.onclick = () => { if (Prog.claimSeason(+b.dataset.s)) { this.audio.upgrade(); this.questsModal('season'); this.refreshHud(true); } }));
+    B.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => { const a = Prog.ACHIEVEMENTS.find((x) => x.id === b.dataset.a); if (Prog.claimAchievement(a)) { this.audio.upgrade(); this.questsModal('ach'); this.refreshHud(true); } }));
+  }
+  profileModal(tab = 'me') {
+    const d = this.data, lg = league(d.trophies);
+    const tabs = [['me', 'Profile'], ['lb', 'Leaderboard'], ['lg', 'Leagues']].map(([k, n]) => `<button data-tab="${k}" class="${k === tab ? 'on' : ''}">${n}</button>`).join('');
+    let body = '';
+    if (tab === 'me') {
+      const lvl = St.playerLevel(), xpNow = d.xp - 30 * (lvl - 1) ** 2, xpNext = 30 * lvl ** 2 - 30 * (lvl - 1) ** 2;
+      const stats = Prog.season() && (d.prog?.stats || {});
+      body = `<div class="split"><div style="text-align:center"><div class="portrait" style="width:150px;margin:auto;transform:none;animation:none">${PORTRAITS.you}</div><h3 style="font-family:Cinzel;margin:10px 0 2px">${d.name}</h3><span class="sub" style="justify-content:center">${d.clan ? EMBLEMS[d.clan.emblem] + ' ' + d.clan.name : 'No clan yet'}</span></div>
+        <div><div class="kv"><span>Level</span><div><b>${lvl}</b><div class="capbar" style="margin:4px 0;max-width:260px"><em style="width:${(xpNow / xpNext) * 100}%"></em></div></div>
+        <span>League</span><div style="color:${lg.color}"><b>${lg.name}</b> · ${d.trophies} trophies</div><span>Aeon Core</span><div>${St.coreLevel()}</div>
+        <span>Victories</span><div>${d.wins} of ${d.attacks} attacks</div><span>Story</span><div>★ ${Object.values(d.campaign).reduce((a, b) => a + b, 0)} / ${ISLANDS.length * 3}</div>
+        <span>Destroyed</span><div>${fmt(d.destroyed)} buildings · ${fmt(stats.cores || 0)} Cores</div><span>Defences won</span><div>${stats.defended || 0}</div><span>Time Echoes</span><div>${stats.echoes || 0}</div></div></div></div>`;
+    } else if (tab === 'lb') {
+      // offline leaderboard: rivals around you (online boards arrive with online play)
+      const rows = [];
+      for (let i = 0; i < 30; i++) { const id = findRival(St.coreLevel(), d.trophies, 5000 + i); rows.push({ name: id.name, clan: id.clan, t: Math.max(0, d.trophies + Math.round((15 - i) * 38 + Math.sin(i * 7) * 25)) }); }
+      rows.push({ name: d.name, clan: d.clan?.name || '', t: d.trophies, me: true });
+      rows.sort((a, b) => b.t - a.t);
+      body = `<p class="sub">Chronarchs near your rank. Global boards arrive with online play.</p><div class="rowlist lb">${rows.map((r, i) => `<div class="row ${r.me ? 'me' : ''}"><span class="rank">${i + 1}</span><div class="grow"><b>${r.name}</b><small>${r.clan}</small></div><span style="color:${league(r.t).color}">${ico('#i-trophy')} ${r.t}</span></div>`).join('')}</div>`;
+    } else {
+      body = `<div class="rowlist">${LEAGUES.map(([t, n, c], i) => `<div class="row ${lg.name === n ? 'me' : ''}" style="${lg.name === n ? 'border-color:var(--gold)' : ''}"><b style="color:${c};width:90px">${n}</b><div class="grow"><small>From ${t} trophies</small></div><span>${ico('shard')} ${[5, 15, 30, 60, 100, 160, 250][i]} every week</span></div>`).join('')}</div>`;
+    }
+    this.modal('Chronarch', `<div class="tabs">${tabs}</div>${body}`);
+    $('mBody').querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { this.audio.click(); this.profileModal(b.dataset.tab); }));
+  }
+  heroHall() {
+    const d = this.data, H = St.heroes();
+    const html = Object.entries(HEROES).map(([k, h]) => {
+      const altar = d.base.find((b) => b.type === h.altar);
+      const lvl = altar ? altar.lvl : 0;
+      return `<div class="hero-card ${altar ? '' : 'lock'}"><img src="${this.thumbs['t_' + k]}"><div><h3 style="font-family:Cinzel;margin:0">${h.name} <small class="sub" style="display:inline">${h.title}</small></h3>
+        <div class="kv" style="margin:6px 0"><span>Level</span><div>${altar ? lvl + ' / ' + BUILDINGS[h.altar].hp.length : `Build the ${BUILDINGS[h.altar].name} (Aeon Core ${St.minCoreFor(h.altar, 1)})`}</div>${lvl ? `<span>Health</span><div>${stat(h.hp, lvl)}</div><span>Damage</span><div>${stat(h.dmg, lvl)}</div>` : ''}</div>
+        <p class="desc" style="margin:4px 0"><b style="color:var(--gold2)">${h.ability.name}</b> — ${h.ability.desc}<br><b style="color:var(--teal)">${h.passive.name}</b> — ${h.passive.desc}</p>
+        ${altar ? `<span class="sub">${H[k] ? 'Ready for battle · upgrade the altar to level up' : altar.upg ? 'Resting while the altar is upgraded' : ''}</span>` : ''}</div></div>`;
+    }).join('');
+    this.modal('Hero Hall', html);
+  }
+
+  // ------------------------------------------------------------ base editor
+  enterEdit() {
+    this.editing = true; this.editSel = new Set(); this.editUndo = []; this.editTool = 'move';
+    document.body.classList.add('editing');
+    $('editBar').classList.remove('hidden');
+    this.hideSel(); this.selected = null;
+    this.world.grid.material.uniforms.uAlpha.value = 1;
+    this.hint('Tap buildings to select them, then drag to move. Use Wall line to draw walls.', 4000);
+    this.editPads = new THREE.Group(); this.scene.add(this.editPads);
+    this.refreshEditBar();
+  }
+  exitEdit() {
+    this.editing = false; document.body.classList.remove('editing'); $('editBar').classList.add('hidden');
+    this.world.grid.material.uniforms.uAlpha.value = 0;
+    if (this.editPads) { this.scene.remove(this.editPads); this.editPads = null; }
+    St.save(); this.rebuildHome();
+  }
+  refreshEditBar() {
+    $('editBar').querySelectorAll('[data-e]').forEach((b) => {
+      const e = b.dataset.e;
+      if (e === 'line') b.classList.toggle('on', this.editTool === 'line');
+      if (e[0] === 'l') b.classList.toggle('off', !(this.data.layouts || [])[+e[1] - 1]);
+    });
+    this.drawEditPads();
+  }
+  drawEditPads(preview) {
+    if (!this.editPads) return;
+    this.editPads.clear();
+    const add = (x, z, sz, ok, color) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(sz, sz), new THREE.MeshBasicMaterial({ color: color || (ok ? 0xf2c14e : 0xff6a5a), transparent: true, opacity: 0.45, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(x + sz / 2 + OFF, 0.07, z + sz / 2 + OFF); this.editPads.add(m); };
+    if (preview) { for (const p of preview.items) add(p.x, p.z, p.size, preview.ok, p.color); return; }
+    for (const b of this.data.base) if (this.editSel.has(b.id)) add(b.x, b.z, BUILDINGS[b.type].size, true);
+  }
+  editAction(e) {
+    const d = this.data;
+    this.audio.click();
+    if (e === 'done') return this.exitEdit();
+    if (e === 'line') { this.editTool = this.editTool === 'line' ? 'move' : 'line'; this.hint(this.editTool === 'line' ? 'Drag across the island to draw a line of walls.' : 'Move mode', 2200); return this.refreshEditBar(); }
+    if (e === 'undo') {
+      const u = this.editUndo.pop();
+      if (!u) return this.toast('Nothing to undo', '');
+      if (u.moves) for (const [id, [x, z]] of Object.entries(u.moves)) { const b = d.base.find((q) => q.id === +id); if (b) { b.x = x; b.z = z; } }
+      if (u.added) { for (const id of u.added) { const i = d.base.findIndex((q) => q.id === id); if (i >= 0) d.base.splice(i, 1); } St.gain('sun', u.refund || 0); }
+      this.rebuildHome(); return this.refreshEditBar();
+    }
+    const slot = +e[1] - 1;
+    d.layouts = d.layouts || [null, null, null];
+    if (e[0] === 's') { d.layouts[slot] = Object.fromEntries(d.base.filter((b) => BUILDINGS[b.type].cat !== 'obstacle').map((b) => [b.id, [b.x, b.z]])); St.save(); this.toast(`Layout ${slot + 1} saved`, 'good'); return this.refreshEditBar(); }
+    if (e[0] === 'l') {
+      const L = d.layouts[slot];
+      if (!L) return this.toast('That slot is empty', 'err');
+      const placed = d.base.filter((b) => BUILDINGS[b.type].cat === 'obstacle' || !L[b.id]).map((b) => ({ ...b }));
+      const moves = {};
+      for (const b of d.base) if (L[b.id] && BUILDINGS[b.type].cat !== 'obstacle') {
+        const [x, z] = L[b.id];
+        if (!fits(placed, b.type, x, z, -1, St.islandRadius())) return this.toast('That layout no longer fits (clear obstacles or check new buildings)', 'err');
+        placed.push({ ...b, x, z }); moves[b.id] = [b.x, b.z];
+      }
+      for (const b of d.base) if (L[b.id] && BUILDINGS[b.type].cat !== 'obstacle') [b.x, b.z] = L[b.id];
+      this.editUndo.push({ moves }); St.save(); this.rebuildHome(); this.refreshEditBar(); this.toast(`Layout ${slot + 1} loaded`, 'good');
+    }
+  }
+  editTap(x, y) {
+    if (this.editTool === 'line') return;
+    const b = this.pickBuilding(x, y);
+    if (!b || BUILDINGS[b.type].cat === 'obstacle') return;
+    if (this.editSel.has(b.id)) this.editSel.delete(b.id); else this.editSel.add(b.id);
+    this.audio.click();
+    this.drawEditPads();
+  }
+  editDragStart(x, y) {
+    const g = this.rig.ground(x, y);
+    if (!g) return false;
+    const tx = Math.floor(g.x - OFF), tz = Math.floor(g.z - OFF);
+    if (this.editTool === 'line') { this.editDrag = { line: true, sx: tx, sz: tz, tiles: [] }; return true; }
+    const b = this.pickBuilding(x, y);
+    if (!b || !this.editSel.has(b.id)) { if (b && BUILDINGS[b.type].cat !== 'obstacle') { this.editSel = new Set([b.id]); } else return false; }
+    this.editDrag = { sx: tx, sz: tz, from: Object.fromEntries(this.data.base.filter((q) => this.editSel.has(q.id)).map((q) => [q.id, [q.x, q.z]])), dx: 0, dz: 0, ok: true };
+    return true;
+  }
+  editDragMove(x, y) {
+    const D = this.editDrag; if (!D) return;
+    const g = this.rig.ground(x, y); if (!g) return;
+    const tx = Math.floor(g.x - OFF), tz = Math.floor(g.z - OFF);
+    if (D.line) {
+      const dx = tx - D.sx, dz = tz - D.sz, horiz = Math.abs(dx) >= Math.abs(dz), n = Math.max(Math.abs(dx), Math.abs(dz));
+      D.tiles = [];
+      for (let i = 0; i <= n; i++) D.tiles.push(horiz ? [D.sx + Math.sign(dx) * i, D.sz] : [D.sx, D.sz + Math.sign(dz) * i]);
+      const items = D.tiles.map(([px, pz]) => ({ x: px, z: pz, size: 1, color: St.fitsHome('wall', px, pz) ? 0x7fe08a : 0xff6a5a }));
+      this.drawEditPads({ items, ok: true });
+      return;
+    }
+    D.dx = tx - D.sx; D.dz = tz - D.sz;
+    const others = this.data.base.filter((q) => !this.editSel.has(q.id));
+    const items = []; D.ok = true;
+    const placed = [...others];
+    for (const q of this.data.base.filter((b) => this.editSel.has(b.id))) {
+      const [fx, fz] = D.from[q.id], nx = fx + D.dx, nz = fz + D.dz, sz = BUILDINGS[q.type].size;
+      const ok = fits(placed, q.type, nx, nz, -1, St.islandRadius());
+      if (!ok) D.ok = false;
+      placed.push({ ...q, x: nx, z: nz });
+      items.push({ x: nx, z: nz, size: sz });
+      const it = this.view.items.find((i) => this.data.base[i.i] === q);
+      if (it) it.group.position.set(nx + sz / 2 + OFF, 0.05, nz + sz / 2 + OFF);
+    }
+    this.drawEditPads({ items, ok: D.ok });
+  }
+  editDragEnd() {
+    const D = this.editDrag; this.editDrag = null;
+    if (!D) return;
+    const d = this.data;
+    if (D.line) {
+      const added = []; let refund = 0;
+      for (const [x, z] of D.tiles) { if (St.canPlace('wall')) break; if (!St.fitsHome('wall', x, z)) continue; const c = St.costOf('wall', 1); const b = St.place('wall', x, z); if (b) { added.push(b.id); refund += c.n; } }
+      if (added.length) { this.editUndo.push({ added, refund }); this.audio.build(); this.toast(`${added.length} walls built`, 'good'); }
+      else if (St.canPlace('wall')) this.toast(St.canPlace('wall'), 'err');
+      St.save(); this.rebuildHome(); return this.refreshEditBar();
+    }
+    if (D.ok && (D.dx || D.dz)) {
+      this.editUndo.push({ moves: D.from });
+      for (const q of d.base) if (this.editSel.has(q.id)) { const [fx, fz] = D.from[q.id]; q.x = fx + D.dx; q.z = fz + D.dz; }
+      this.audio.build(); St.save();
+    } else if (!D.ok) this.toast("Doesn't fit there", 'err');
+    this.rebuildHome(); this.drawEditPads();
+  }
+
   labModal(tab = 'troop') {
     this.modalKind = 'lab';
     const d = this.data;
@@ -798,7 +1003,8 @@ class Game {
     const el = $('scene');
     el.classList.remove('hidden');
     const show = () => {
-      const [who, text] = lines[k];
+      const [who, raw] = lines[k];
+      const text = tr(raw);
       const C = CHARACTERS[who];
       const box = el.querySelector('.sbox');
       box.classList.toggle('right', who === 'you' || who === 'riven' && false);
@@ -814,7 +1020,7 @@ class Game {
       this.audio.tone(who === 'king' ? 300 : who === 'ghorran' ? 160 : 520, 0.08, 'triangle', 0.05);
     };
     const next = () => {
-      if (typing) { clearInterval(typing); typing = null; $('scText').textContent = lines[k][1]; return; }
+      if (typing) { clearInterval(typing); typing = null; $('scText').textContent = tr(lines[k][1]); return; }
       k++;
       if (k >= lines.length) return end();
       show();
@@ -883,12 +1089,15 @@ class Game {
       <span>Name</span><div><input id="sName" maxlength="14" value="${this.data.name}" style="width:220px;font-size:17px;padding:6px 10px"></div>
       <span>Graphics</span><div class="seg" id="sQ" style="max-width:340px">${['auto', 'low', 'medium', 'high'].map((q) => `<button data-q="${q}" class="${s.quality === q ? 'on' : ''}">${q}</button>`).join('')}</div>
       <span>Sound</span><div><input type="range" id="sVol" min="0" max="1" step="0.05" value="${s.sound}" style="max-width:340px;--p:${s.sound * 100}%"></div>
+      <span>Language</span><div class="seg" style="max-width:220px"><button id="lEn" class="${(s.lang || 'en') === 'en' ? 'on' : ''}">English</button><button id="lHi" class="${s.lang === 'hi' ? 'on' : ''}">हिन्दी</button></div>
       <span>Music</span><div class="seg" style="max-width:160px"><button id="mOn" class="${s.music ? 'on' : ''}">On</button><button id="mOff" class="${s.music ? '' : 'on'}">Off</button></div>
       <span>Progress</span><div><button class="pillbtn danger" id="sReset">Start over</button></div></div>
       <p class="sub" style="margin-top:18px">Graphics changes apply after restarting the game. Your citadel is saved on this device.</p>`);
     $('sName').onchange = (e) => { this.data.name = e.target.value.trim() || 'Chronarch'; St.save(); this.refreshHud(true); };
     $('sQ').querySelectorAll('button').forEach((b) => (b.onclick = () => { s.quality = b.dataset.q; St.save(); this.settingsModal(); this.toast('Restart the game to apply', ''); }));
     $('sVol').oninput = (e) => { s.sound = +e.target.value; e.target.style.setProperty('--p', s.sound * 100 + '%'); this.audio.setVolume(s.sound); St.save(); };
+    $('lEn').onclick = () => { s.lang = 'en'; St.save(); location.reload(); };
+    $('lHi').onclick = () => { s.lang = 'hi'; setLang('hi'); St.save(); this.settingsModal(); this.refreshHud(true); };
     $('mOn').onclick = () => { s.music = true; this.audio.setMusic(true); St.save(); this.settingsModal(); };
     $('mOff').onclick = () => { s.music = false; this.audio.setMusic(false); St.save(); this.settingsModal(); };
     $('sReset').onclick = () => {
@@ -910,6 +1119,7 @@ class Game {
     if (opts.mod === 'noPowers') army.powers = {};
     if (opts.mod === 'heroTrial') { army.troops = {}; army.powers = {}; army.keep = {}; if (!Object.keys(army.heroes).length) army.heroes = { kairo: 4, valka: 3 }; }
     this.world.setBiome(opts.biome || 'meadow');
+    this.audio.setTheme(opts.biome && opts.biome !== 'meadow' ? opts.biome : 'battle', true);
     const seed = (Math.random() * 1e9) >>> 0;
     const base = { buildings: opts.buildings.filter((b) => BUILDINGS[b.type]?.cat !== 'obstacle').map(({ type, lvl, x, z }) => ({ type, lvl: Math.max(1, lvl), x, z })), loot: opts.loot, garrison: opts.garrison || {}, garrisonLvl: opts.garrisonLvl || 1, boss: opts.boss, limit: opts.limit };
     this.sim = createBattle(base, army, seed);
@@ -952,7 +1162,7 @@ class Game {
       if (k === 'hero' && s.army.used[t]) {
         // second tap on a hero on the field: their ability
         const inp = { tick: s.tick, k: 'ability', type: t };
-        if (applyInput(s, inp)) { this.rec.inputs.push(inp); this.flushEvents(); this.hint(`${HEROES[t].ability.name}! ${HEROES[t].ability.desc}`, 2500); this.refreshTray(); }
+        if (applyInput(s, inp)) { Prog.track('ability'); Prog.track('abilities'); this.rec.inputs.push(inp); this.flushEvents(); this.hint(`${HEROES[t].ability.name}! ${HEROES[t].ability.desc}`, 2500); this.refreshTray(); }
         return;
       }
       if (!this.cardCount(k, t)) return;
@@ -1016,6 +1226,7 @@ class Game {
       this.dragDeployAt = g.clone();
       this.flushEvents();
       this.refreshTray();
+      if (inp.k === 'power') Prog.track('power');
       if (this.card && this.card.k !== 'troop') { this.card = null; this.mask.visible = false; this.refreshTray(); }
     } else if (!drag) {
       this.hint(this.card.k === 'troop' ? 'Too close to the buildings — deploy on the grass outside the red zone' : 'Cast it on the island', 2500);
@@ -1137,6 +1348,14 @@ class Game {
     }
     if (r.stars) d.wins++;
     d.destroyed += s.destroyed;
+    if (o.kind !== 'friendly') {
+      if (r.stars) Prog.track('win'); Prog.track('wins', r.stars ? 1 : 0);
+      Prog.track('stars', r.stars);
+      Prog.track('defences', s.buildings.filter((b) => b.dead && b.def).length);
+      Prog.track('destroyed', s.destroyed);
+      if (s.coreDown) Prog.track('cores');
+      Prog.addSeasonXp(10 + r.stars * 6);
+    }
     d.xp += 5 + r.stars * 10;
     St.save();
     r.stars ? this.audio.victory() : this.audio.defeat();
@@ -1212,6 +1431,7 @@ class Game {
 
   // ------------------------------------------------------------ replay (the timeline)
   startReplay(rec, opts = {}) {
+    if (!opts.highlights) Prog.track('replay');
     this.closeModal();
     $('mClose').classList.remove('hidden');
     this.endShown = false;
@@ -1222,6 +1442,7 @@ class Game {
     this.mask.visible = false;
     this.view.setBase(rec.base.buildings, { clan: rec.clan || 0, battle: true, boss: rec.base.boss?.type });
     this.world.setBiome(rec.biome || 'meadow');
+    this.audio.setTheme(rec.biome && rec.biome !== 'meadow' ? rec.biome : 'battle', true);
     this.view.battle = true; this.view._wallDead = 0;
     this.troops.clear();
     this.rStatic = createBattle(rec.base, rec.army, rec.seed).static;
@@ -1304,7 +1525,7 @@ class Game {
   // ------------------------------------------------------------ raids on you
   checkRaid() {
     const d = this.data;
-    if (this.mode !== 'home' || Date.now() < d.nextRaid || d.base.length < 6) return;
+    if (this.mode !== 'home' || Date.now() < d.nextRaid || d.base.length < 6 || Prog.shieldLeft() > 0) return;
     const strength = Math.max(1, Math.min(10, St.coreLevel() - 0.3 + Math.random() * 0.8 + d.trophies / 4000));
     const seed = (Math.random() * 1e9) >>> 0;
     const pool = { sun: Math.floor(d.res.sun * 0.2), aether: Math.floor(d.res.aether * 0.2) };
@@ -1319,6 +1540,9 @@ class Game {
     d.log.unshift({ when: Date.now(), name: who.name, clan: who.clan, emblem: who.emblem, color: who.color, stars: r.stars, pct: r.pct, lost, tro, seen: false, base: raid.base, army: raid.army, seed: raid.seed, inputs: raid.inputs });
     d.log = d.log.slice(0, 12);
     d.nextRaid = Date.now() + (12 + Math.random() * 18) * 60 * 1000;
+    const sh = Prog.giveShield(r.stars);
+    if (!r.stars) Prog.track('defended');
+    if (sh) setTimeout(() => this.toast(`A shield protects you for ${sh} hours`, 'good'), 2800);
     St.save();
     this.toast(r.stars ? `${who.name} of the ${who.clan} raided your citadel!` : `Your defences drove off ${who.name}!`, r.stars ? 'err' : 'good');
     this.refreshHud(true);
@@ -1333,6 +1557,10 @@ class Game {
     $('btnClan').onclick = () => { this.audio.click(); this.clanModal(); };
     $('btnLog').onclick = () => { this.audio.click(); this.logModal(); };
     $('btnSettings').onclick = () => { this.audio.click(); this.settingsModal(); };
+    $('btnQuests').onclick = () => { this.audio.click(); this.questsModal(); };
+    $('btnEdit').onclick = () => { this.audio.click(); this.enterEdit(); };
+    $('profile').onclick = () => { this.audio.click(); this.profileModal(); };
+    $('editBar').onclick = (e) => { const b = e.target.closest('[data-e]'); if (b) this.editAction(b.dataset.e); };
     $('mClose').onclick = () => { this.audio.click(); this.closeModal(); };
     $('modal').addEventListener('pointerdown', (e) => { if (e.target.id === 'modal' && !$('mClose').classList.contains('hidden')) this.closeModal(); });
     $('selBtns').onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) this.selAction(b.dataset.a); };
@@ -1380,6 +1608,8 @@ class Game {
   }
   // Android back button
   back() {
+    if (this.photo) { this.photoOff(); return 'ok'; }
+    if (this.editing) { this.exitEdit(); return 'ok'; }
     if (!$('modal').classList.contains('hidden') && !$('mClose').classList.contains('hidden')) { this.closeModal(); return 'ok'; }
     if (this.placing) { this.finishPlacing(false); return 'ok'; }
     if (this.mode === 'replay') { this.enterHome(); return 'ok'; }

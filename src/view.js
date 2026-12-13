@@ -325,7 +325,7 @@ export class BaseView {
       case 'deploy': {
         const x = ev.x + OFF, z = ev.z + OFF;
         this.fx.burst(x, 0.2, z, 12, { speed: 2, life: 0.5, size: 0.3, color: [0.7, 0.5, 1], up: 0.4 });
-        A?.deploy();
+        A?.deploy(); A?.unit?.(ev.type);
         break;
       }
       case 'power': this.addZone(ev); A?.power(ev.type); break;
@@ -412,7 +412,9 @@ export class BaseView {
       case 'slam': { const x = ev.x + OFF, z = ev.z + OFF; for (let k = 0; k < 24; k++) { const a = (k / 24) * 6.28; this.fx.add({ x, y: 0.2, z, vx: Math.cos(a) * 6, vy: 0.3, vz: Math.sin(a) * 6, life: 0.4, size: 0.4, color: [0.8, 0.9, 1] }); } this.dust(x, z, 2, 6); this.shake = Math.max(this.shake, 0.3); A?.boom(0.6); break; }
       case 'bossdown': { const t = troopView?.pos(ev.id); if (t) { this.fx.burst(t.x, 1.5, t.z, 80, { speed: 8, life: 1.2, size: 0.6, color: [0.85, 0.92, 1] }); this.dust(t.x, t.z, 4, 30); } this.shake = 1; A?.collapse(4); this.onBossEvent?.(ev); break; }
       case 'clash': if (Math.random() < 0.5) { const t = troopView?.pos(ev.id); if (t) this.fx.burst(t.x + Math.sin(t.face) * 0.4, 0.5, t.z + Math.cos(t.face) * 0.4, 3, { speed: 1.5, life: 0.2, size: 0.15, color: [1, 0.9, 0.6] }); A?.hit(); } break;
-      case 'strike': { const b = s.buildings[ev.b]; const t = troopView?.pos(ev.id); if (b && t && Math.random() < 0.6) this.fx.burst(t.x + Math.sin(t.face) * 0.5, 0.5, t.z + Math.cos(t.face) * 0.5, 3, { speed: 1.5, life: 0.2, size: 0.15, color: [1, 0.9, 0.6] }); A?.hit(); break; }
+      case 'tshot': A?.tshot?.(ev.kind); break;
+      case 'strike': {
+        if (ev.heavy) { A?.heavy?.(); this.shake = Math.max(this.shake, 0.08); } const b = s.buildings[ev.b]; const t = troopView?.pos(ev.id); if (b && t && Math.random() < 0.6) this.fx.burst(t.x + Math.sin(t.face) * 0.5, 0.5, t.z + Math.cos(t.face) * 0.5, 3, { speed: 1.5, life: 0.2, size: 0.15, color: [1, 0.9, 0.6] }); A?.hit(); break; }
     }
   }
   puff(it, h, c) {

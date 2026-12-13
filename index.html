@@ -62,6 +62,7 @@
 
 <!-- HOME -->
 <div id="home" class="hud hidden">
+  <div id="shieldPill" class="glass small hidden"><svg><use href="#i-army"/></svg><span id="shieldT"></span></div>
   <div id="profile" class="glass">
     <div class="lvl" id="pLvl">1</div>
     <div><b id="pName">Chronarch</b><div class="sub"><svg><use href="#i-trophy"/></svg><span id="pTro">0</span> · <span id="pLeague">Dust</span></div><div class="sub clanline" id="pClan"></div></div>
@@ -76,6 +77,8 @@
   <div id="dock">
     <button class="dockbtn" id="btnShop"><svg><use href="#i-shop"/></svg><span>Build</span></button>
     <button class="dockbtn" id="btnArmy"><svg><use href="#i-army"/></svg><span>Army</span><i class="badge hidden" id="armyBadge"></i></button>
+    <button class="dockbtn" id="btnQuests"><svg><use href="#i-star"/></svg><span>Quests</span><i class="badge hidden" id="questBadge"></i></button>
+    <button class="dockbtn" id="btnEdit"><svg><use href="#i-move"/></svg><span>Edit</span></button>
     <button class="dockbtn" id="btnClan"><svg><use href="#i-clan"/></svg><span>Clan</span></button>
     <button class="dockbtn" id="btnLog"><svg><use href="#i-log"/></svg><span>Defence</span><i class="badge hidden" id="logBadge"></i></button>
     <button class="dockbtn" id="btnSettings"><svg><use href="#i-gear"/></svg><span>Settings</span></button>
@@ -85,6 +88,7 @@
     <div id="selStatus" class="sub"></div>
     <div id="selBtns"></div>
   </div>
+  <div id="editBar" class="glass hidden"><button class="act" data-e="undo">↶ Undo</button><button class="act" data-e="line">Wall line</button><button class="act" data-e="s1">Save 1</button><button class="act" data-e="s2">Save 2</button><button class="act" data-e="s3">Save 3</button><button class="act" data-e="l1">Load 1</button><button class="act" data-e="l2">Load 2</button><button class="act" data-e="l3">Load 3</button><button class="act gold" data-e="done">Done</button></div>
   <div id="placeBar" class="hidden"><button class="round ok" id="placeOk"><svg><use href="#i-check"/></svg></button><button class="round no" id="placeNo"><svg><use href="#i-x"/></svg></button></div>
 </div>
 
