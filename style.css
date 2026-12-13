@@ -246,3 +246,8 @@ textarea { width: 100%; min-height: 70px; font: inherit; font-size: 14px; color:
   #lens { top: auto; bottom: calc(110px + var(--sb)); }
   #tray { right: calc(10px + var(--sr)); bottom: calc(66px + var(--sb)); }
 }
+.card.hero { border-color: rgba(242, 193, 78, 0.6); background: linear-gradient(180deg, rgba(90, 70, 30, 0.95), rgba(30, 20, 10, 0.95)); }
+.card.hero.ready { animation: herogl 1s ease-in-out infinite; }
+.card.hero.ready::after { content: 'ABILITY'; position: absolute; bottom: 18px; left: 0; right: 0; text-align: center; font-size: 10px; letter-spacing: 1px; color: #2a1600; background: linear-gradient(90deg, transparent, #f2c14e, transparent); }
+@keyframes herogl { 50% { box-shadow: 0 5px 0 #7a4410, 0 0 22px rgba(242, 193, 78, 0.9); } }
+.card.keepc { border-color: rgba(255, 106, 90, 0.5); }

@@ -277,6 +277,98 @@ export function buildingModel(type, lvl = 1, clan = 0) {
       turret = tk; h = 1.9;
       break;
     }
+    case 'lab': {
+      plinth(3, 0.25);
+      k.cyl(C.marble, [0, 0.9, 0], 1.05, 1.3, 10);
+      k.cyl(trim, [0, 1.6, 0], 1.12, 0.1, 10);
+      k.dome(0x9fe8ff, [0, 1.62, 0], 0.95, 0.8, [0, 0, 0], { mat: 'metal' });
+      for (let i = 0; i < 3; i++) { const a = i * 2.1; k.cyl(C.brass, [Math.sin(a) * 1.2, 0.7, Math.cos(a) * 1.2], 0.18, 1.0, 8, [0, 0, 0], { mat: 'metal' }); k.sphere(i % 2 ? 0x7fe08a : 0xc9a2ff, [Math.sin(a) * 1.2, 1.3, Math.cos(a) * 1.2], 0.16, { mat: 'glow' }); }
+      k.box(C.bronze, [0, 2.5, 0], [0.08, 0.6, 0.08], [0, 0, 0], { mat: 'metal' });
+      const ok = new Kit(); ok.add(new THREE.TorusGeometry(0.35, 0.04, 6, 20), 0x6ff6e6, [0, 0, 0], [Math.PI / 2, 0, 0], [1, 1, 1], { mat: 'glow' }); ok.sphere(0x6ff6e6, [0, 0, 0], 0.1, { mat: 'glow' });
+      const atom = ok.build(new THREE.Group()); atom.position.y = 2.9; g.add(atom); anim.atom = atom;
+      h = 3.2; break;
+    }
+    case 'keep': {
+      plinth(3, 0.3, C.stoneDark);
+      k.box(C.sand, [0, 1.0, 0], [2.2, 1.6, 2.2]);
+      for (const [x, z] of [[-1.1, -1.1], [1.1, -1.1], [-1.1, 1.1], [1.1, 1.1]]) { k.cyl(C.sandDark, [x, 1.2, z], 0.38, 2.2, 8); k.cone(clanC, [x, 2.6, z], 0.45, 0.6, 8); }
+      for (let i = 0; i < 4; i++) for (let j = -2; j <= 2; j++) { const a = i * Math.PI / 2; k.box(C.sandDark, [Math.sin(a) * 1.05 + Math.cos(a) * j * 0.42, 1.95, Math.cos(a) * 1.05 - Math.sin(a) * j * 0.42], [0.22, 0.28, 0.22]); }
+      k.box(C.wood, [0, 0.65, 1.12], [0.7, 0.9, 0.06], [0, 0, 0], { chunk: false });
+      banner(k, 0, 1.8, 0, clanC, 1.4);
+      h = 3.3; break;
+    }
+    case 'altar_kairo': case 'altar_valka': case 'altar_gear': {
+      const col = type === 'altar_kairo' ? 0x7f6bff : type === 'altar_valka' ? 0xd94f4f : 0x46c3d6;
+      k.cyl(C.sandDeep, [0, 0.15, 0], 1.45, 0.3, 16);
+      k.cyl(C.marble, [0, 0.4, 0], 1.25, 0.2, 16);
+      k.cyl(trim, [0, 0.52, 0], 1.3, 0.05, 16);
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; k.box(C.marble, [Math.sin(a) * 1.15, 1.1, Math.cos(a) * 1.15], [0.16, 1.2, 0.16]); k.sphere(col, [Math.sin(a) * 1.15, 1.8, Math.cos(a) * 1.15], 0.09, { mat: 'glow' }); }
+      k.add(new THREE.RingGeometry(0.6, 0.9, 32), col, [0, 0.56, 0], [-Math.PI / 2, 0, 0], [1, 1, 1], { mat: 'glow', chunk: false });
+      h = 2.2; break;
+    }
+    case 'beam': {
+      k.box(C.stoneDark, [0, 0.25, 0], [1.8, 0.5, 1.8]);
+      k.cyl(C.iron, [0, 0.9, 0], 0.55, 0.9, 8, [0, 0, 0], { mat: 'metal' });
+      tk.cyl(C.bronze, [0, 0.3, 0], 0.4, 0.5, 8, [0, 0, 0], { mat: 'metal' });
+      tk.cone(C.brass, [0, 0.62, 0.45], 0.22, 0.7, 10, [Math.PI / 2, 0, 0], { mat: 'metal' });
+      tk.sphere(0xff6a20, [0, 0.62, 0.85], 0.12, { mat: 'glow' });
+      turret = tk; h = 2.4; break;
+    }
+    case 'hydra': {
+      plinth(3, 0.3, C.stoneDark);
+      k.cyl(C.sandDark, [0, 0.9, 0], 1.0, 1.2, 10);
+      k.cyl(trim, [0, 1.52, 0], 1.08, 0.08, 10);
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2;
+        tk.cyl(C.tealDark, [Math.sin(a) * 0.45, 0.6, Math.cos(a) * 0.45], 0.14, 1.2, 8, [Math.cos(a) * 0.3, 0, -Math.sin(a) * 0.3], { mat: 'metal' });
+        tk.add(new THREE.OctahedronGeometry(1, 0), 0x6ff6e6, [Math.sin(a) * 0.7, 1.25, Math.cos(a) * 0.7], [0, a, 0], [0.18, 0.26, 0.3], { mat: 'glow' });
+      }
+      turret = tk; h = 3.0; break;
+    }
+    case 'bastion': {
+      plinth(4, 0.35, C.sandDeep);
+      for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; k.box(C.marble, [Math.sin(a) * 1.45, 1.4, Math.cos(a) * 1.45], [0.3, 2.2, 0.3]); }
+      k.cyl(C.sand, [0, 1.2, 0], 1.0, 1.8, 12);
+      k.cyl(C.gold, [0, 2.6, 0], 1.6, 0.14, 16, [0, 0, 0], { mat: 'metal' });
+      k.add(new THREE.TorusGeometry(1.6, 0.08, 6, 32), C.gold, [0, 2.65, 0], [Math.PI / 2, 0, 0], [1, 1, 1], { mat: 'metal' });
+      tk.cyl(C.marble, [0, 0.5, 0], 0.5, 1.0, 8);
+      tk.add(new THREE.OctahedronGeometry(1, 0), 0xc9a2ff, [0, 1.7, 0], [0, 0, 0], [0.45, 0.9, 0.45], { mat: 'glow' });
+      tk.box(C.gold, [0, 1.0, 0.6], [0.12, 0.12, 0.9], [0, 0, 0], { mat: 'metal' });
+      turret = tk; h = 5.2;
+      anim.clock = [];
+      for (let i = 0; i < 3; i++) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(1.2 + i * 0.35, 0.035, 6, 40), new THREE.MeshBasicMaterial({ color: 0xc9a2ff, toneMapped: false, transparent: true, opacity: 0.8 }));
+        ring.position.y = 3.4 + i * 0.5; g.add(ring); anim.clock.push(ring);
+      }
+      break;
+    }
+    case 'spring': {
+      k.cyl(C.iron, [0, 0.04, 0], 0.4, 0.08, 10, [0, 0, 0], { mat: 'metal' });
+      k.box(C.wood, [0, 0.1, 0], [0.7, 0.05, 0.7]);
+      h = 0.3; break;
+    }
+    case 'amine': {
+      k.cyl(C.stoneDark, [0, 0.03, 0], 0.3, 0.06, 8);
+      k.sphere(0xb07bff, [0, 0.08, 0], 0.12, { mat: 'glow' });
+      h = 0.3; break;
+    }
+    case 'airbomb': {
+      k.sphere(C.iron, [0, 1.6, 0], 0.25, { mat: 'metal' });
+      k.sphere(0x7fd8ff, [0, 1.6, 0.24], 0.07, { mat: 'glow' });
+      k.cyl(C.iron, [0, 0.8, 0], 0.03, 1.6, 5);
+      h = 2; break;
+    }
+    case 'tree': {
+      k.cyl(C.wood, [0, 0.9, 0], 0.22, 1.8, 7);
+      k.add(new THREE.IcosahedronGeometry(1, 0), 0x3f8a3a, [0, 2.2, 0], [0.3, 0.5, 0], [1.1, 1.0, 1.1]);
+      k.add(new THREE.IcosahedronGeometry(1, 0), 0x5f9a3a, [0.4, 2.8, 0.2], [0, 0.4, 0.3], [0.7, 0.6, 0.7]);
+      h = 3.2; break;
+    }
+    case 'rock': {
+      k.add(new THREE.DodecahedronGeometry(1, 0), C.stone, [0, 0.55, 0], [0.4, 0.7, 0], [0.95, 0.7, 0.85]);
+      k.add(new THREE.DodecahedronGeometry(1, 0), C.stoneDark, [0.5, 0.3, 0.4], [0, 1, 0.5], [0.45, 0.35, 0.4]);
+      h = 1.3; break;
+    }
     case 'spire': {
       k.box(C.sandDark, [0, 0.2, 0], [1.8, 0.4, 1.8]);
       k.cyl(C.marble, [0, 1.6, 0], 0.32, 2.6, 4, [0, Math.PI / 4, 0]);
@@ -295,7 +387,7 @@ export function buildingModel(type, lvl = 1, clan = 0) {
   g.userData.chunks = k.chunks;
   if (turret) {
     const tg = new THREE.Group();
-    tg.position.y = type === 'pulse' ? 1.85 : type === 'cannon' ? 0.85 : type === 'lance' ? 1.15 : 0.6;
+    tg.position.y = type === 'pulse' ? 1.85 : type === 'cannon' ? 0.85 : type === 'lance' ? 1.15 : type === 'beam' ? 1.3 : type === 'hydra' ? 1.55 : type === 'bastion' ? 2.7 : 0.6;
     turret.build(tg);
     g.add(tg);
     anim.turret = tg;
@@ -382,6 +474,80 @@ export const RIGS = {
     { g: 'oct', col: 0x5ff0ff, p: [0.42, 0, 0], s: [0.3, 0.04, 0.22], glow: 1, flap: 1 },
     { g: 'oct', col: 0x5ff0ff, p: [-0.42, 0, 0], s: [0.3, 0.04, 0.22], glow: 1, flap: -1 },
   ],
+  phantom: (c) => [
+    { g: 'cone', col: 0x2a2540, p: [0, 0.35, 0], s: [0.2, 0.6, 0.2], walk: (w) => [0, 0, Math.sin(w) * 0.08] },
+    { g: 'sph', col: 0x1a1830, p: [0, 0.72, 0], s: [0.12, 0.13, 0.12] },
+    { g: 'box', col: 0xb8a8ff, p: [0, 0.73, 0.1], s: [0.14, 0.03, 0.02], glow: 1 },
+    { g: 'box', col: c, p: [0.2, 0.42, 0.08], s: [0.03, 0.03, 0.4], glow: 1, atk: (a) => [-0.7 + a * 1.8, 0, 0], pivot: 0.42 },
+    { g: 'box', col: c, p: [-0.2, 0.42, 0.08], s: [0.03, 0.03, 0.4], glow: 1, atk: (a) => [-0.7 + a * 1.8, 0, 0], pivot: 0.42 },
+  ],
+  weaver: (c) => [
+    { g: 'cone', col: c, p: [0, 0.45, 0], s: [0.26, 0.85, 0.26] },
+    { g: 'sph', col: 0xe0c0a0, p: [0, 0.95, 0], s: [0.12, 0.13, 0.12] },
+    { g: 'cone', col: 0x3a2a6a, p: [0, 1.1, 0], s: [0.17, 0.28, 0.17] },
+    { g: 'cyl', col: C.wood, p: [0.24, 0.6, 0.05], s: [0.025, 1.1, 0.025], atk: (a) => [-0.4 * a, 0, 0], pivot: 0.3 },
+    { g: 'oct', col: 0xc9a2ff, p: [0.24, 1.2, 0.05], s: [0.08, 0.12, 0.08], glow: 1, pulse: 1 },
+    { g: 'tor', col: 0xc9a2ff, p: [0, 0.5, 0], s: [0.4, 0.4, 0.4], r: [Math.PI / 2, 0, 0], glow: 1, spin: 1 },
+  ],
+  wisp: (c) => [
+    { g: 'sph', col: c, p: [0, 0.35, 0], s: [0.13, 0.15, 0.13], glow: 1, pulse: 1 },
+    { g: 'cone', col: 0xe6dcff, p: [0, 0.18, -0.05], s: [0.08, 0.22, 0.08], r: [Math.PI, 0, 0], glow: 1 },
+  ],
+  ram: (c) => [
+    { g: 'box', col: C.wood, p: [0, 0.55, 0], s: [0.9, 0.55, 1.7] },
+    { g: 'box', col: c, p: [0, 1.0, -0.1], s: [0.95, 0.12, 1.5] },
+    { g: 'cyl', col: C.iron, p: [0, 0.6, 1.1], s: [0.2, 0.8, 0.2], r: [Math.PI / 2, 0, 0], metal: 1, atk: (a) => [0, 0, 0] },
+    { g: 'sph', col: C.brass, p: [0, 0.6, 1.5], s: [0.28, 0.28, 0.28], metal: 1 },
+    { g: 'cyl', col: C.iron, p: [0.5, 0.28, 0.5], s: [0.28, 0.1, 0.28], r: [0, 0, Math.PI / 2], metal: 1 },
+    { g: 'cyl', col: C.iron, p: [-0.5, 0.28, 0.5], s: [0.28, 0.1, 0.28], r: [0, 0, Math.PI / 2], metal: 1 },
+    { g: 'cyl', col: C.iron, p: [0.5, 0.28, -0.5], s: [0.28, 0.1, 0.28], r: [0, 0, Math.PI / 2], metal: 1 },
+    { g: 'cyl', col: C.iron, p: [-0.5, 0.28, -0.5], s: [0.28, 0.1, 0.28], r: [0, 0, Math.PI / 2], metal: 1 },
+  ],
+  aegis: (c) => [
+    { g: 'box', col: C.iron, p: [0.12, 0.22, 0], s: [0.14, 0.42, 0.16], walk: (w) => [Math.sin(w) * 0.5, 0, 0], pivot: 0.42 },
+    { g: 'box', col: C.iron, p: [-0.12, 0.22, 0], s: [0.14, 0.42, 0.16], walk: (w) => [-Math.sin(w) * 0.5, 0, 0], pivot: 0.42 },
+    { g: 'box', col: c, p: [0, 0.65, 0], s: [0.46, 0.46, 0.3], metal: 1 },
+    { g: 'sph', col: C.brass, p: [0, 0.98, 0], s: [0.15, 0.16, 0.15], metal: 1 },
+    { g: 'box', col: C.gold, p: [0, 0.6, 0.26], s: [0.55, 0.7, 0.06], metal: 1, atk: (a) => [-0.3 * a, 0, 0], pivot: 0.6 },
+    { g: 'sph', col: 0xffe7a3, p: [0, 0.6, 0.3], s: [0.09, 0.09, 0.03], glow: 1 },
+  ],
+  hawk: (c) => [
+    { g: 'oct', col: c, p: [0, 0, 0], s: [0.22, 0.18, 0.55], metal: 1 },
+    { g: 'cone', col: C.brass, p: [0, 0, 0.55], s: [0.08, 0.25, 0.08], r: [Math.PI / 2, 0, 0], metal: 1 },
+    { g: 'box', col: C.brass, p: [0.45, 0.02, -0.05], s: [0.7, 0.03, 0.26], metal: 1, flap: 1 },
+    { g: 'box', col: C.brass, p: [-0.45, 0.02, -0.05], s: [0.7, 0.03, 0.26], metal: 1, flap: -1 },
+    { g: 'sph', col: 0x9ff8ff, p: [0, 0.08, 0.4], s: [0.05, 0.05, 0.05], glow: 1 },
+    { g: 'box', col: c, p: [0, 0.03, -0.5], s: [0.25, 0.02, 0.25], r: [0, Math.PI / 4, 0] },
+  ],
+  kairo: (c) => [
+    { g: 'cone', col: c, p: [0, 0.5, 0], s: [0.3, 1.0, 0.3], walk: (w) => [0, 0, Math.sin(w) * 0.05] },
+    { g: 'box', col: C.gold, p: [0, 0.85, 0], s: [0.36, 0.06, 0.26], metal: 1 },
+    { g: 'sph', col: 0xe0b48a, p: [0, 1.08, 0], s: [0.14, 0.15, 0.14] },
+    { g: 'box', col: 0xf2ece0, p: [0, 1.03, 0.1], s: [0.14, 0.12, 0.05] },
+    { g: 'cone', col: 0x2a1f5a, p: [0, 1.32, -0.02], s: [0.2, 0.42, 0.2] },
+    { g: 'cyl', col: C.gold, p: [0.3, 0.7, 0.08], s: [0.03, 1.4, 0.03], metal: 1, atk: (a) => [-0.5 * a, 0, 0], pivot: 0.4 },
+    { g: 'tor', col: 0x9ff8ff, p: [0.3, 1.45, 0.08], s: [0.14, 0.14, 0.14], glow: 1, spin: 1 },
+    { g: 'sph', col: 0xc9a2ff, p: [0.3, 1.45, 0.08], s: [0.06, 0.06, 0.06], glow: 1, pulse: 1 },
+  ],
+  valka: (c) => [
+    { g: 'box', col: C.iron, p: [0.1, 0.24, 0], s: [0.12, 0.46, 0.14], walk: (w) => [Math.sin(w) * 0.6, 0, 0], pivot: 0.46 },
+    { g: 'box', col: C.iron, p: [-0.1, 0.24, 0], s: [0.12, 0.46, 0.14], walk: (w) => [-Math.sin(w) * 0.6, 0, 0], pivot: 0.46 },
+    { g: 'box', col: c, p: [0, 0.68, 0], s: [0.38, 0.42, 0.24], metal: 1 },
+    { g: 'cone', col: c, p: [0, 0.4, -0.12], s: [0.32, 0.6, 0.06], r: [0.25, 0, 0] },
+    { g: 'sph', col: 0xd9a77e, p: [0, 0.98, 0], s: [0.13, 0.14, 0.13] },
+    { g: 'cone', col: C.gold, p: [0, 1.14, 0], s: [0.15, 0.14, 0.15], metal: 1 },
+    { g: 'box', col: C.marble, p: [0.3, 0.7, 0.15], s: [0.05, 0.05, 0.8], metal: 1, atk: (a) => [-0.8 + a * 2, 0, 0], pivot: 0.7 },
+    { g: 'cyl', col: C.gold, p: [-0.28, 0.66, 0.06], s: [0.24, 0.05, 0.24], r: [0, 0, Math.PI / 2], metal: 1 },
+  ],
+  gear: (c) => [
+    { g: 'box', col: C.iron, p: [0.09, 0.22, 0], s: [0.1, 0.42, 0.12], walk: (w) => [Math.sin(w) * 0.6, 0, 0], pivot: 0.42, metal: 1 },
+    { g: 'box', col: C.iron, p: [-0.09, 0.22, 0], s: [0.1, 0.42, 0.12], walk: (w) => [-Math.sin(w) * 0.6, 0, 0], pivot: 0.42, metal: 1 },
+    { g: 'box', col: C.brass, p: [0, 0.65, 0], s: [0.32, 0.4, 0.22], metal: 1 },
+    { g: 'tor', col: C.bronze, p: [0, 0.65, -0.14], s: [0.16, 0.16, 0.16], metal: 1, spin: 1 },
+    { g: 'box', col: C.brass, p: [0, 0.98, 0], s: [0.2, 0.2, 0.2], metal: 1 },
+    { g: 'box', col: c, p: [0, 0.99, 0.1], s: [0.16, 0.05, 0.02], glow: 1 },
+    { g: 'tor', col: C.bronze, p: [-0.22, 0.72, 0.15], s: [0.32, 0.32, 0.32], r: [0, Math.PI / 2, 0], metal: 1, atk: (a) => [0, 0, a * 0.3] },
+  ],
   mender: (c) => [
     { g: 'sph', col: C.marble, p: [0, 0, 0], s: [0.2, 0.15, 0.2], metal: 1 },
     { g: 'cone', col: c, p: [0.2, 0.08, 0], s: [0.12, 0.28, 0.06], r: [0, 0, -1.1] },
@@ -392,7 +558,6 @@ export const RIGS = {
     { g: 'tor', col: C.gold, p: [0, -0.12, 0], s: [0.24, 0.24, 0.24], r: [Math.PI / 2, 0, 0], metal: 1, spin: 1 },
   ],
 };
-export const RIG_SCALE = { sentinel: 1, archer: 1, raider: 1, sapper: 1, colossus: 1, skyray: 1, mender: 1 };
 
 const PART_GEO = {
   box: new THREE.BoxGeometry(1, 1, 1), sph: new THREE.IcosahedronGeometry(1, 1), cone: new THREE.ConeGeometry(1, 1, 8),
@@ -402,10 +567,11 @@ const PART_GEO = {
 
 // A pool of instanced troops of one type (and one team colour).
 export class TroopRig {
-  constructor(scene, type, color, max = 200) {
+  constructor(scene, type, color, max = 200, variant = '') {
     this.type = type;
+    const ghost = variant === 'ghost';
     this.parts = RIGS[type](color).map((p) => {
-      const mat = p.glow ? new THREE.MeshBasicMaterial({ color: p.col, toneMapped: false })
+      const mat = p.glow || ghost ? new THREE.MeshBasicMaterial({ color: ghost ? new THREE.Color(p.col).lerp(new THREE.Color(0xc9d8ff), 0.6) : p.col, toneMapped: false, transparent: ghost, opacity: ghost ? 0.45 : 1, depthWrite: !ghost })
         : new THREE.MeshStandardMaterial({ color: p.col, roughness: p.metal ? 0.35 : 0.75, metalness: p.metal ? 0.7 : 0.05, flatShading: true });
       const m = new THREE.InstancedMesh(PART_GEO[p.g], mat, max);
       m.castShadow = !p.glow;

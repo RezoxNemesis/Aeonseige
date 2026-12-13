@@ -159,11 +159,12 @@ export class Debris {
 
 // ---------------------------------------------------------------- lightning
 export class Bolts {
-  constructor(scene) {
+  constructor(scene, color = 0xbff4ff, jitter = 0.35) {
+    this.jitter = jitter;
     this.g = new THREE.BufferGeometry();
     this.pos = new Float32Array(6000 * 3);
     this.g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
-    this.mat = new THREE.LineBasicMaterial({ color: 0xbff4ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    this.mat = new THREE.LineBasicMaterial({ color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
     this.lines = new THREE.LineSegments(this.g, this.mat);
     this.lines.frustumCulled = false;
     scene.add(this.lines);
@@ -179,7 +180,7 @@ export class Bolts {
         let px = ax, py = ay, pz = az;
         const segs = 7;
         for (let s = 1; s <= segs; s++) {
-          const t = s / segs, j = s === segs ? 0 : 0.35;
+          const t = s / segs, j = s === segs ? 0 : this.jitter;
           const x = ax + (bx - ax) * t + (Math.random() - 0.5) * j, y = ay + (by - ay) * t + (Math.random() - 0.5) * j, z = az + (bz - az) * t + (Math.random() - 0.5) * j;
           if (n < 5990) { this.pos.set([px, py, pz, x, y, z], n * 3); n += 2; }
           px = x; py = y; pz = z;

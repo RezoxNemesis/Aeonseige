@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.js';
-import { BUILDINGS, TROOPS, POWERS, GRID, TICK, BATTLE_TIME, CORE_UNLOCK_TEXT, LIMITS, stat, league } from './data.js';
+import { BUILDINGS, TROOPS, HEROES, POWERS, GRID, TICK, BATTLE_TIME, CORE_UNLOCK_TEXT, LIMITS, ARMY_TROOPS, POWER_MAX_LEVEL, stat, league } from './data.js';
 import { World } from './world.js';
 import { BaseView, TroopView, OFF } from './view.js';
 import { CameraRig } from './camera.js';
@@ -137,11 +137,12 @@ class Game {
       const s = BUILDINGS[type].size;
       this.thumbs[type] = shoot(g, g.userData.height, s * 1.5 + 1.5);
     }
-    for (const type of Object.keys(TROOPS)) {
-      const rig = new TroopRig(sc, type, TROOPS[type].color, 1);
-      rig.begin(); rig.push(0, TROOPS[type].air ? 0.3 : 0, 0, 0.5, 0, 0, 0.4, 1); rig.end();
+    for (const type of [...Object.keys(TROOPS), ...Object.keys(HEROES)]) {
+      const U = TROOPS[type] || HEROES[type];
+      const rig = new TroopRig(sc, type, U.color, 1);
+      rig.begin(); rig.push(0, U.air ? 0.3 : 0, 0, 0.5, 0, 0, 0.4, 1); rig.end();
       const g = new THREE.Group();
-      const h = type === 'colossus' ? 1.6 : TROOPS[type].air ? 0.6 : 0.9;
+      const h = type === 'colossus' || type === 'ram' ? 1.6 : HEROES[type] ? 1.4 : U.air ? 0.6 : type === 'wisp' ? 0.5 : 0.95;
       this.thumbs['t_' + type] = shoot(g, h, h * 1.7 + 0.4);
       rig.dispose(sc);
     }
@@ -160,6 +161,8 @@ class Game {
     this.scaffold();
     this.mask.visible = false;
     this.world.grid.material.uniforms.uAlpha.value = 0;
+    this.world.grid.material.uniforms.uR.value = St.islandRadius();
+    this.showBoundary(true);
     this.rig.orbit = false; this.rig.follow = null; this.rig.pov = null;
     this.rig.minPitch = 0.45; this.rig.maxPitch = 1.35;
     this.rig.set(0, 2, Math.PI / 4, 0.85, 34);
@@ -181,6 +184,16 @@ class Game {
       if (b.upg.building) it.group.children.forEach((c) => { if (c.isMesh || c.isGroup) c.scale.y = 0.55; });
       it.group.add(g);
     }
+  }
+  // the part of the island you can build on grows with the Aeon Core
+  showBoundary(on) {
+    if (!this.boundary) {
+      this.boundary = new THREE.Mesh(new THREE.RingGeometry(0.985, 1, 128), new THREE.MeshBasicMaterial({ color: 0xffe7a3, transparent: true, opacity: 0.35, depthWrite: false }));
+      this.boundary.rotation.x = -Math.PI / 2; this.boundary.position.y = 0.05;
+      this.scene.add(this.boundary);
+    }
+    this.boundary.visible = on;
+    this.boundary.scale.setScalar(St.islandRadius());
   }
   rebuildHome() {
     const keepSel = this.selected?.id;
@@ -246,6 +259,9 @@ class Game {
     }
     if ((b.type === 'mine' || b.type === 'well') && !b.upg) btns.push(`<button class="act" data-a="collect">${ico(b.type === 'mine' ? 'sun' : 'aether')}Collect</button>`);
     if (b.type === 'gate' || b.type === 'camp') btns.push(`<button class="act" data-a="army">${ico('#i-army')}Train</button>`);
+    if (b.type === 'lab' && b.lvl > 0) btns.push(`<button class="act teal" data-a="lab">${ico('#i-up')}Research</button>`);
+    if (b.type === 'keep' && b.lvl > 0) btns.push(`<button class="act teal" data-a="keep">${ico('#i-clan')}Reinforce</button>`);
+    if (BUILDINGS[b.type].cat === 'obstacle' && !b.upg) { const c = St.costOf(b.type, 1); btns.length = 0; btns.push(`<button class="act gold" data-a="clear">${ico('#i-hammer')}Clear<span class="cost">${ico(c.k)}${fmt(c.n)}</span></button>`); }
     if (b.type === 'core') btns.push(`<button class="act" data-a="clan">${ico('#i-clan')}Clan</button>`);
     btns.push(`<button class="act" data-a="move">${ico('#i-move')}Move</button>`);
     $('selBtns').innerHTML = btns.join('');
@@ -292,6 +308,9 @@ class Game {
     if (a === 'finish') { if (St.finishNow(b)) { this.audio.upgrade(); this.toast(`${BUILDINGS[b.type].name} finished!`, 'good'); St.save(); this.rebuildHome(); } else { this.toast('Not enough Chrono Shards', 'err'); this.audio.error(); } return; }
     if (a === 'collect') return this.collect(b);
     if (a === 'army') return this.armyModal();
+    if (a === 'lab') return this.labModal();
+    if (a === 'keep') return this.keepModal();
+    if (a === 'clear') { const e = St.clearObstacle(b); if (e) { this.toast(e, 'err'); this.audio.error(); } else { this.audio.build(); St.save(); this.rebuildHome(); this.hideSel(); } return; }
     if (a === 'clan') return this.clanModal();
     if (a === 'move') { this.moving = b; this.startPlacing(b.type, b); }
   }
@@ -352,7 +371,7 @@ class Game {
       let best = null;
       for (let r = 0; r < 18 && !best; r++) for (let a = 0; a < 16 && !best; a++) {
         const x = Math.round(t.x - OFF + Math.cos(a / 16 * 6.28) * r - size / 2), z = Math.round(t.z - OFF + Math.sin(a / 16 * 6.28) * r - size / 2);
-        if (fits(this.data.base, type, x, z)) best = [x, z];
+        if (St.fitsHome(type, x, z)) best = [x, z];
       }
       if (best) [this.placing.x, this.placing.z] = best;
     } else {
@@ -374,7 +393,7 @@ class Game {
     const size = BUILDINGS[p.type].size;
     p.ghost.position.set(p.x + size / 2 + OFF, 0.05, p.z + size / 2 + OFF);
     const ignore = p.existing ? this.data.base.indexOf(p.existing) : -1;
-    p.ok = fits(this.data.base, p.type, p.x, p.z, ignore);
+    p.ok = St.fitsHome(p.type, p.x, p.z, ignore);
     p.pad.material.color.set(p.ok ? 0x7fe08a : 0xff6a5a);
   }
   movePlacing(g) {
@@ -514,11 +533,14 @@ class Game {
     if (d.rate && d.cap) rows.push(['Production', `${stat(d.rate, b.lvl) * 6}/hour`], ['Capacity', fmt(stat(d.cap, b.lvl))]);
     if (d.store) rows.push(['Storage', fmt(stat(d.store, Math.max(1, b.lvl)))]);
     if (d.housing) rows.push(['Army room', stat(d.housing, b.lvl)]);
-    this.modal(d.name, `<div class="split"><div style="text-align:center"><img src="${this.thumbs[b.type]}" style="width:200px"></div><div><p class="desc">${d.desc}</p><div class="kv">${rows.map(([k, v]) => `<span>${k}</span><div>${v}</div>`).join('')}</div></div></div>`);
+    let extra = '';
+    if (d.hero) { const H = HEROES[d.hero]; rows.push(['Hero', `${H.name} ${H.title}`], ['Hero level', b.lvl], ['Hero health', stat(H.hp, b.lvl)], ['Hero damage', stat(H.dmg, b.lvl)]); extra = `<p class="desc"><b style="color:var(--gold2)">${H.ability.name}</b> — ${H.ability.desc}<br><b style="color:var(--teal)">${H.passive.name}</b> — ${H.passive.desc}</p>`; }
+    if (d.cat === 'trap') { rows.push(['Hidden', 'Attackers cannot see it']); if (d.dmg) rows.push(['Damage', stat(d.dmg, b.lvl)]); if (d.launch) rows.push(['Flings up to', `${stat(d.launch, b.lvl)} army room`]); }
+    this.modal(d.name, `<div class="split"><div style="text-align:center"><img src="${this.thumbs[b.type]}" style="width:200px"></div><div><p class="desc">${d.desc}</p>${extra}<div class="kv">${rows.map(([k, v]) => `<span>${k}</span><div>${v}</div>`).join('')}</div></div></div>`);
   }
   shopModal(tab = 'defence') {
     this.modalKind = 'shop';
-    const cats = [['defence', 'Defences'], ['economy', 'Resources'], ['army', 'Army'], ['wall', 'Walls']];
+    const cats = [['defence', 'Defences'], ['trap', 'Traps'], ['economy', 'Resources'], ['army', 'Army'], ['hero', 'Heroes'], ['wall', 'Walls']];
     const items = Object.entries(BUILDINGS).filter(([k, d]) => d.cat === tab && k !== 'core');
     const html = `<div class="tabs">${cats.map(([k, n]) => `<button data-tab="${k}" class="${k === tab ? 'on' : ''}">${n}</button>`).join('')}</div>
       <div class="grid">${items.map(([k, d]) => {
@@ -547,9 +569,9 @@ class Game {
       return `<button class="qi" data-un="${i}"><img src="${this.thumbs['t_' + x.type]}"><div class="bar"><em style="width:${f * 100}%"></em></div></button>`;
     }).join('') || '<span class="sub" style="margin:auto">Tap a troop below to start summoning</span>';
     const left = d.queue.length ? (d.queue[d.queue.length - 1].end - Date.now()) / 1000 : 0;
-    const troops = Object.entries(TROOPS).map(([k, t]) => {
+    const troops = ARMY_TROOPS.map((k) => [k, TROOPS[k]]).map(([k, t]) => {
       const lock = t.gate > gl;
-      return `<button class="tile ${lock ? 'lock' : ''}" data-train="${k}"><img src="${this.thumbs['t_' + k]}"><b>${t.name}</b><div class="meta">${lock ? `Rift Gate level ${t.gate}` : `Have ${d.army.troops[k] || 0} · room ${t.space}`}</div><div class="cost">${ico('aether')}${t.cost}</div></button>`;
+      return `<button class="tile ${lock ? 'lock' : ''}" data-train="${k}"><img src="${this.thumbs['t_' + k]}"><b>${t.name}</b><div class="meta">${lock ? `Rift Gate level ${t.gate}` : `Have ${d.army.troops[k] || 0} · room ${t.space} · Lv ${St.troopLvl(k)}`}</div><div class="cost">${ico('aether')}${t.cost}</div></button>`;
     }).join('');
     const ps = Object.values(d.army.powers).reduce((a, b) => a + b, 0);
     const powers = Object.entries(POWERS).map(([k, p]) => {
@@ -561,13 +583,53 @@ class Game {
       <div style="text-align:right">${d.queue.length ? `<button class="pillbtn gold" id="trainNow">${ico('shard')} ${St.shardsFor(left)} · Finish now</button>` : ''}</div></div>
       <div class="queue">${qhtml}</div>
       <div class="grid">${troops}</div>
-      <h3 style="font-family:Cinzel;color:var(--violet);margin:16px 0 8px">Chrono Powers <span class="sub" style="display:inline">${ps}/${St.powerSlots()} slots · level ${St.powerLevel()}</span></h3>
+      <h3 style="font-family:Cinzel;color:var(--violet);margin:16px 0 8px">Chrono Powers <span class="sub" style="display:inline">${ps}/${St.powerSlots()} slots · Laboratory upgrades them</span></h3>
       <div class="grid">${powers}</div>`);
     const body = $('mBody');
     body.querySelectorAll('[data-train]').forEach((b) => (b.onclick = () => { const e = St.train(b.dataset.train); if (e) { this.toast(e, 'err'); this.audio.error(); } else { this.audio.click(); St.save(); this.armyModal(); this.refreshHud(true); } }));
     body.querySelectorAll('[data-un]').forEach((b) => (b.onclick = () => { St.untrain(+b.dataset.un); St.save(); this.armyModal(); }));
     body.querySelectorAll('[data-power]').forEach((b) => (b.onclick = () => { const e = St.buyPower(b.dataset.power); if (e) { this.toast(e, 'err'); this.audio.error(); } else { this.audio.power(b.dataset.power); St.save(); this.armyModal(); this.refreshHud(true); } }));
     if ($('trainNow')) $('trainNow').onclick = () => { if (St.trainNow()) { this.audio.upgrade(); St.save(); this.armyModal(); } else { this.toast('Not enough Chrono Shards', 'err'); } };
+  }
+  labModal(tab = 'troop') {
+    this.modalKind = 'lab';
+    const d = this.data;
+    const r = d.research;
+    let cur = '';
+    if (r) {
+      const left = (r.end - Date.now()) / 1000, f = 1 - left / ((r.end - r.start) / 1000);
+      const nm = (TROOPS[r.type] || POWERS[r.type]).name;
+      cur = `<div class="row"><div class="grow"><b>Studying ${nm} → level ${r.to}</b><small>${fmtT(left)} left</small><div class="capbar"><em style="width:${Math.max(0, Math.min(100, f * 100))}%"></em></div></div><button class="pillbtn gold" id="labNow">${ico('shard')} ${St.shardsFor(left)} · Finish</button></div>`;
+    }
+    const items = tab === 'troop' ? ARMY_TROOPS.map((k) => ['troop', k, TROOPS[k], St.troopLvl(k), 8]) : Object.keys(POWERS).map((k) => ['power', k, POWERS[k], St.powerLvl(k), POWER_MAX_LEVEL]);
+    const tiles = items.map(([kind, k, def, lvl, max]) => {
+      const why = St.canResearch(kind, k);
+      const c = lvl < max ? St.researchCost(kind, k, lvl + 1) : null;
+      const img = kind === 'troop' ? `<img src="${this.thumbs['t_' + k]}">` : `<div style="width:56px;height:56px;margin:18px 0;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#${new THREE.Color(def.color).getHexString()} 60%);box-shadow:0 0 20px #${new THREE.Color(def.color).getHexString()}"></div>`;
+      return `<button class="tile ${why && why !== 'Not enough Aether' && why !== 'The Laboratory is busy' ? 'lock' : ''}" data-r="${kind}:${k}">${img}<b>${def.name}</b><div class="meta">Level ${lvl}/${max}${why && why !== 'Not enough Aether' && why !== 'The Laboratory is busy' ? ' · ' + why : ' · ' + fmtT(St.researchTime(kind, lvl + 1))}</div>${c ? `<div class="cost">${ico('aether')}${fmt(c.n)}</div>` : ''}</button>`;
+    }).join('');
+    this.modal('Laboratory', `${cur}<div class="tabs" style="margin-top:10px"><button data-tab="troop" class="${tab === 'troop' ? 'on' : ''}">Troops</button><button data-tab="power" class="${tab === 'power' ? 'on' : ''}">Chrono Powers</button></div><div class="grid">${tiles}</div>`);
+    $('mBody').querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { this.audio.click(); this.labModal(b.dataset.tab); }));
+    $('mBody').querySelectorAll('[data-r]').forEach((b) => (b.onclick = () => {
+      const [kind, k] = b.dataset.r.split(':');
+      const e = St.startResearch(kind, k);
+      if (e) { this.toast(e, 'err'); this.audio.error(); } else { this.audio.upgrade(); St.save(); this.labModal(tab); this.refreshHud(true); }
+    }));
+    if ($('labNow')) $('labNow').onclick = () => {
+      const left = (d.research.end - Date.now()) / 1000;
+      if (St.spend({ n: St.shardsFor(left), k: 'shard' })) { d.research.end = Date.now(); St.tick(); St.save(); this.audio.upgrade(); this.labModal(tab); } else this.toast('Not enough Chrono Shards', 'err');
+    };
+  }
+  keepModal() {
+    const d = this.data;
+    const room = St.keepRoom(), used = St.armySpace(d.keep);
+    const wait = d.keepReady - Date.now();
+    const list = Object.entries(d.keep).filter(([, n]) => n > 0).map(([k, n]) => `<div class="qi"><img src="${this.thumbs['t_' + k]}"><span class="n" style="position:absolute;top:2px;left:4px">x${n}</span></div>`).join('') || '<span class="sub" style="margin:auto">Empty. Ask your clan for troops.</span>';
+    this.modal('Clan Keep', `<p class="desc">Reinforcements wait here. Release them in battle with the Keep card. When raiders come close, they burst out to defend your citadel.</p>
+      <b>Room</b> <span class="sub" style="display:inline">${used} / ${room}</span><div class="capbar"><em style="width:${(used / Math.max(1, room)) * 100}%"></em></div>
+      <div class="queue">${list}</div>
+      <div class="btns"><button class="pillbtn gold" id="reqK">${wait > 0 ? 'Clanmates arrive in ' + fmtT(wait / 1000) : 'Request reinforcements'}</button></div>`);
+    $('reqK').onclick = () => { const e = St.requestReinforcements(); if (e) { this.toast(e, 'err'); this.audio.error(); } else { this.audio.horn(); St.save(); this.keepModal(); this.toast('Your clan sent troops!', 'good'); } };
   }
   attackModal() {
     const d = this.data;
@@ -691,17 +753,18 @@ class Game {
     for (const [, c] of this.chips) c.remove();
     this.chips.clear();
     const d = this.data;
-    const army = { troops: { ...d.army.troops }, powers: { ...d.army.powers }, troopLvl: St.troopLevel(), powerLvl: St.powerLevel() };
-    for (const k of Object.keys(army.troops)) if (!army.troops[k]) delete army.troops[k];
-    for (const k of Object.keys(army.powers)) if (!army.powers[k]) delete army.powers[k];
+    const army = St.battleArmy();
+    if (opts.kind === 'friendly') army.keep = { ...army.keep };
     const seed = (Math.random() * 1e9) >>> 0;
-    const base = { buildings: opts.buildings.map(({ type, lvl, x, z }) => ({ type, lvl, x, z })), loot: opts.loot };
+    const base = { buildings: opts.buildings.filter((b) => BUILDINGS[b.type]?.cat !== 'obstacle').map(({ type, lvl, x, z }) => ({ type, lvl: Math.max(1, lvl), x, z })), loot: opts.loot, garrison: opts.garrison || {}, garrisonLvl: opts.garrisonLvl || 1 };
     this.sim = createBattle(base, army, seed);
     this.rec = { base, army: JSON.parse(JSON.stringify(army)), seed, inputs: [], title: `You vs ${opts.title}`, clan: opts.color };
     this.battleOpts = opts;
     this.mode = 'battle';
     this.acc = 0; this.speed = 1;
-    this.view.setBase(base.buildings, { clan: opts.color });
+    this.view.setBase(base.buildings, { clan: opts.color, battle: true });
+    this.showBoundary(false);
+    this.world.grid.material.uniforms.uR.value = GRID / 2 + 0.5;
     this.view.battle = true;
     this.view._wallDead = 0;
     this.troops.clear();
@@ -724,18 +787,27 @@ class Game {
   buildTray() {
     const s = this.sim;
     const cards = [];
+    for (const [h, lvl] of Object.entries(s.army.heroes)) cards.push(`<button class="card hero" data-k="hero" data-t="${h}"><img src="${this.thumbs['t_' + h]}"><span class="n">Lv${lvl}</span><span class="nm">${HEROES[h].name}</span><i class="abil"></i></button>`);
+    if (Object.values(s.army.keep).some((n) => n > 0)) cards.push(`<button class="card keepc" data-k="keep" data-t="keep"><img src="${this.thumbs.keep}"><span class="n">x${Object.values(s.army.keep).reduce((a, b) => a + b, 0)}</span><span class="nm">Keep</span></button>`);
     for (const [k, n] of Object.entries(s.army.troops)) cards.push(`<button class="card ${n ? '' : 'empty'}" data-k="troop" data-t="${k}"><img src="${this.thumbs['t_' + k]}"><span class="n">x${n}</span><span class="nm">${TROOPS[k].name}</span></button>`);
     for (const [k, n] of Object.entries(s.army.powers)) { const c = '#' + new THREE.Color(POWERS[k].color).getHexString(); cards.push(`<button class="card power ${n ? '' : 'empty'}" data-k="power" data-t="${k}" style="color:${c}"><div class="orb"></div><span class="n" style="color:#fff">x${n}</span><span class="nm" style="color:#fff">${POWERS[k].name}</span></button>`); }
     $('tray').innerHTML = cards.join('');
     $('tray').querySelectorAll('.card').forEach((el) => (el.onclick = () => {
       const k = el.dataset.k, t = el.dataset.t;
-      if (!(k === 'troop' ? s.army.troops[t] : s.army.powers[t])) return;
+      if (k === 'hero' && s.army.used[t]) {
+        // second tap on a hero on the field: their ability
+        const inp = { tick: s.tick, k: 'ability', type: t };
+        if (applyInput(s, inp)) { this.rec.inputs.push(inp); this.flushEvents(); this.hint(`${HEROES[t].ability.name}! ${HEROES[t].ability.desc}`, 2500); this.refreshTray(); }
+        return;
+      }
+      if (!this.cardCount(k, t)) return;
       this.audio.click();
       this.card = this.card && this.card.t === t ? null : { k, t };
       this.refreshTray();
       if (this.card) {
         this.mask.visible = this.card.k === 'troop';
-        this.hint(this.card.k === 'troop' ? `${TROOPS[t].desc} Tap or drag on the grass to deploy.` : `${POWERS[t].desc} Tap where to cast it.`);
+        this.mask.visible = this.card.k !== 'power';
+        this.hint(this.card.k === 'troop' ? `${TROOPS[t].desc} Tap or drag on the grass to deploy.` : this.card.k === 'hero' ? `${HEROES[t].name} ${HEROES[t].title}. Tap the grass to send them in, then tap the card again for ${HEROES[t].ability.name}.` : this.card.k === 'keep' ? 'Tap the grass to release your Clan Keep reinforcements.' : `${POWERS[t].desc} Tap where to cast it.`);
         this.rig.pov = null;
       } else this.mask.visible = false;
     }));
@@ -743,17 +815,33 @@ class Game {
     if (!this.card) { const first = Object.keys(s.army.troops).find((k) => s.army.troops[k] > 0); if (first) { this.card = { k: 'troop', t: first }; this.mask.visible = true; } }
     this.refreshTray();
   }
+  cardCount(k, t) {
+    const s = this.sim;
+    if (k === 'troop') return s.army.troops[t] || 0;
+    if (k === 'power') return s.army.powers[t] || 0;
+    if (k === 'hero') return s.army.used[t] ? 0 : 1;
+    if (k === 'keep') return s.army.used.keep ? 0 : Object.values(s.army.keep).reduce((a, b) => a + b, 0);
+    return 0;
+  }
   refreshTray() {
     const s = this.sim;
     $('tray').querySelectorAll('.card').forEach((el) => {
       const k = el.dataset.k, t = el.dataset.t;
-      const n = k === 'troop' ? s.army.troops[t] || 0 : s.army.powers[t] || 0;
-      el.querySelector('.n').textContent = 'x' + n;
+      const n = this.cardCount(k, t);
+      if (k === 'hero') {
+        const h = s.troops.find((q) => q.type === t && q.team === 'atk' && q.hero);
+        const ready = h && !h.dead && !s.army.abilities[t];
+        el.classList.toggle('ready', !!ready);
+        el.classList.toggle('empty', !!(h && (h.dead || s.army.abilities[t])));
+        el.classList.toggle('on', !!(this.card && this.card.t === t && n));
+        return;
+      }
+      if (k !== 'hero') el.querySelector('.n').textContent = 'x' + n;
       el.classList.toggle('empty', !n);
       el.classList.toggle('on', !!(this.card && this.card.t === t && n));
     });
     if (this.card) {
-      const n = this.card.k === 'troop' ? s.army.troops[this.card.t] : s.army.powers[this.card.t];
+      const n = this.cardCount(this.card.k, this.card.t);
       if (!n) { this.card = null; this.mask.visible = false; const next = Object.keys(s.army.troops).find((k) => s.army.troops[k] > 0); if (next) { this.card = { k: 'troop', t: next }; this.mask.visible = true; this.refreshTray(); } }
     }
   }
@@ -773,7 +861,7 @@ class Game {
       this.dragDeployAt = g.clone();
       this.flushEvents();
       this.refreshTray();
-      if (this.card?.k === 'power') { this.card = null; this.mask.visible = false; this.refreshTray(); }
+      if (this.card && this.card.k !== 'troop') { this.card = null; this.mask.visible = false; this.refreshTray(); }
     } else if (!drag) {
       this.hint(this.card.k === 'troop' ? 'Too close to the buildings — deploy on the grass outside the red zone' : 'Cast it on the island', 2500);
       this.audio.error();
@@ -870,6 +958,7 @@ class Game {
     this.rec.ticks = s.tick;
     // army: deployed troops are spent, the rest go home
     d.army.troops = { ...s.army.troops };
+    if (s.army.used.keep) d.keep = {};
     d.army.powers = { ...s.army.powers };
     d.attacks++;
     let lootSun = 0, lootAe = 0, shards = 0, tro = 0, msg = '';
@@ -999,10 +1088,10 @@ class Game {
   checkRaid() {
     const d = this.data;
     if (this.mode !== 'home' || Date.now() < d.nextRaid || d.base.length < 6) return;
-    const strength = Math.max(1, Math.min(6, St.coreLevel() - 0.3 + Math.random() * 0.8 + d.trophies / 4000));
+    const strength = Math.max(1, Math.min(10, St.coreLevel() - 0.3 + Math.random() * 0.8 + d.trophies / 4000));
     const seed = (Math.random() * 1e9) >>> 0;
     const pool = { sun: Math.floor(d.res.sun * 0.2), aether: Math.floor(d.res.aether * 0.2) };
-    const raid = simulateRaid(d.base.filter((b) => b.lvl > 0), pool, strength, seed);
+    const raid = simulateRaid(d.base.filter((b) => b.lvl > 0), pool, strength, seed, { garrison: d.keep, garrisonLvl: 2 });
     const r = raid.result;
     const lost = { sun: Math.min(d.res.sun, r.loot.sun), aether: Math.min(d.res.aether, r.loot.aether) };
     d.res.sun -= lost.sun; d.res.aether -= lost.aether;
@@ -1054,7 +1143,7 @@ class Game {
         const id = alive[this.followIdx].id;
         this.rig.follow = () => { const t = this.sim.troops.find((q) => q.id === id); return t && !t.dead ? { x: t.x + OFF, z: t.z + OFF } : null; };
         this.rig.set(alive[this.followIdx].x + OFF, alive[this.followIdx].z + OFF, this.rig.want.yaw, 0.35, 12);
-        this.hint(`Following ${TROOPS[alive[this.followIdx].type].name}. Tap again for the next troop.`, 2000);
+        this.hint(`Following ${(TROOPS[alive[this.followIdx].type] || HEROES[alive[this.followIdx].type]).name}. Tap again for the next troop.`, 2000);
       }
     }));
     cams($('camSeg')); cams($('rCam'));
@@ -1090,7 +1179,7 @@ class Game {
       if (this._tickT === undefined || now - this._tickT > 500) {
         this._tickT = now;
         const done = St.tick();
-        if (done.length) { for (const b of done) this.toast(`${BUILDINGS[b.type].name} ${b.lvl === 1 && !b.upg ? 'built' : 'reached level ' + b.lvl}!`, 'good'); this.audio.upgrade(); St.save(); this.rebuildHome(); }
+        if (done.length) { for (const b of done) this.toast(b.research ? `${(TROOPS[b.research.type] || POWERS[b.research.type]).name} researched to level ${b.research.to}!` : b.cleared ? `Cleared! ${b.upg?.reward ? '+' + b.upg.reward + ' Chrono Shards' : ''}` : `${BUILDINGS[b.type].name} ${b.lvl === 1 && !b.upg ? 'built' : 'reached level ' + b.lvl}!`, 'good'); this.audio.upgrade(); St.save(); this.rebuildHome(); }
         if (this.modalKind === 'army' && this.data.queue.length && now - (this._armyT || 0) > 1000) { this._armyT = now; this.armyModal(); }
         if (now - (this._raidT || 0) > 30000) { this._raidT = now; this.checkRaid(); }
       }

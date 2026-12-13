@@ -1,11 +1,12 @@
 // Base layouts: free-space checks, the starting base, generated rival bases and share codes.
-import { BUILDINGS, LIMITS, GRID } from './data.js';
+import { BUILDINGS, LIMITS, GRID, ISLAND_RADIUS } from './data.js';
 import { onIsland, rng } from './sim.js';
 
-export function fits(buildings, type, x, z, ignore = -1) {
+export function fits(buildings, type, x, z, ignore = -1, radius = GRID / 2) {
   const size = BUILDINGS[type].size;
   for (let i = x; i < x + size; i++) for (let k = z; k < z + size; k++) {
     if (i < 1 || k < 1 || i >= GRID - 1 || k >= GRID - 1 || !onIsland(i + 0.5, k + 0.5)) return false;
+    if (Math.hypot(i + 0.5 - GRID / 2, k + 0.5 - GRID / 2) > radius) return false;
   }
   for (let n = 0; n < buildings.length; n++) {
     if (n === ignore) continue;
@@ -38,7 +39,7 @@ export function starterBase() {
 export function generateBase(level, seed, opts = {}) {
   let st = seed >>> 0;
   const r = () => { const [v, n] = rng(st); st = n; return v; };
-  const core = Math.max(1, Math.min(6, Math.floor(level)));
+  const core = Math.max(1, Math.min(10, Math.floor(level)));
   const frac = level - core;
   const lv = (type) => {
     const max = LIMITS[type].max[core - 1];
@@ -55,13 +56,14 @@ export function generateBase(level, seed, opts = {}) {
       const x = Math.round(cx + Math.cos(a) * d - size / 2), z = Math.round(cz + Math.sin(a) * d - size / 2);
       if (fits(out, type, x, z) && !nearWallRing(x, z, size)) {
         out.push({ type, lvl: type === 'hut' ? 1 : lv(type) || 1, x, z });
+        if (BUILDINGS[type].cat === 'trap' && nearWallRingAny(x, z)) { out.pop(); continue; }
         return true;
       }
     }
     return false;
   };
   // wall ring (a rounded square) around the inner keep
-  const W = 6 + core; // half size of the walled area
+  const W = Math.min(12, 6 + core); // half size of the walled area
   const C = GRID / 2;
   const ring = new Set();
   const wallLv = lv('wall');
@@ -75,6 +77,7 @@ export function generateBase(level, seed, opts = {}) {
       wallTiles.push([x, z]);
     }
   }
+  function nearWallRingAny(x, z) { return ring.has(x + ',' + z); }
   function nearWallRing(x, z, size) {
     for (let i = x - 0; i < x + size; i++) for (let k = z; k < z + size; k++) if (ring.has(i + ',' + k)) return true;
     return false;
@@ -83,10 +86,10 @@ export function generateBase(level, seed, opts = {}) {
   out.push({ type: 'core', lvl: core, x: C - 2, z: C - 2 });
   // defences inside the walls, spread in a ring
   const defs = [];
-  for (const t of ['pulse', 'cannon', 'lance', 'coil', 'mortar', 'spire']) for (let n = 0; n < cnt(t); n++) defs.push(t);
+  for (const t of ['pulse', 'cannon', 'lance', 'coil', 'mortar', 'spire', 'beam', 'hydra', 'bastion']) for (let n = 0; n < cnt(t); n++) defs.push(t);
   defs.forEach((t, i) => {
     const a = (i / defs.length) * Math.PI * 2 + r() * 0.4;
-    const d = t === 'mortar' || t === 'spire' ? 3.5 : W - 3;
+    const d = t === 'mortar' || t === 'spire' || t === 'bastion' || t === 'hydra' ? 3.8 : W - 3;
     if (!place(t, C + Math.cos(a) * d, C + Math.sin(a) * d, 1.5)) place(t, C, C, W - 2);
   });
   // storages inside too
@@ -99,6 +102,7 @@ export function generateBase(level, seed, opts = {}) {
   outer('gate', 1);
   outer('camp', cnt('camp'));
   outer('hut', Math.min(3, cnt('hut')));
+  for (const t of ['lab', 'keep', 'altar_kairo', 'altar_valka', 'altar_gear']) if (cnt(t)) { if (!place(t, C, C, W - 2)) outer(t, 1); }
   // walls last, up to the budget; leave a few gaps on low levels
   let used = 0;
   for (const [x, z] of wallTiles) {
@@ -108,13 +112,28 @@ export function generateBase(level, seed, opts = {}) {
   }
   // extra inner walls around the core on high levels
   if (core >= 4) {
-    const w2 = 4;
+    const w2 = core >= 8 ? 5 : 4;
     for (let i = -w2; i <= w2 && used < wallBudget; i++) for (const [x, z] of [[C + i, C - w2], [C + i, C + w2 - 1], [C - w2, C + i], [C + w2 - 1, C + i]]) {
       if (used >= wallBudget) break;
       if (fits(out, 'wall', x, z)) { out.push({ type: 'wall', lvl: wallLv || 1, x, z }); used++; }
     }
   }
+  // hidden traps in the gaps inside the walls
+  for (const t of ['amine', 'spring', 'airbomb']) for (let n = 0; n < cnt(t); n++) place(t, C, C, W - 1);
   return out;
+}
+
+// reinforcements waiting in a generated Clan Keep
+export function generateGarrison(level, seed) {
+  const core = Math.max(1, Math.min(10, Math.floor(level)));
+  if (core < 3) return {};
+  const room = [0, 0, 10, 15, 15, 20, 25, 30, 35, 35][core - 1];
+  let st = seed >>> 0;
+  const r = () => { const [v, n] = rng(st); st = n; return v; };
+  const pick = r();
+  if (pick < 0.4) return { archer: room };
+  if (pick < 0.75) return { sentinel: Math.floor(room / 2), archer: Math.ceil(room / 2) };
+  return core >= 5 ? { skyray: Math.floor(room / 4) } : { sentinel: room };
 }
 
 // ------------------------------------------------------------ share codes

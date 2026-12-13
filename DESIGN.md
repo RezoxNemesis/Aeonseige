@@ -84,3 +84,20 @@ You are a young **Chronarch**. You can see every battle from outside time: from 
 - Rendering only reads from the simulation and adds effects (debris, dust, sparks) on top.
 - Saves are kept on the device.
 - Online accounts and live clans are left for a future server-backed version.
+
+---
+
+# Upgrade plan: v2 → finished game
+
+**Repo:** RezoxNemesis/Aeonseige (main). Every milestone ships an APK.
+
+| Milestone | What's in it |
+|---|---|
+| **M1 — Content & systems** (done) | Aeon Core 1–10. Ember Beam (heat-ramping beam), Hydra Spire (3 targets), Time Bastion (erases a troop's last 3 s). Spring Trap, Aether Mine, Sky Mine (hidden). 3 heroes: Kairo (Hourglass freeze), Valka (Crimson Whirl), Gearhawk (Clockwork Volley); they defend their altars. 5 troops: Phantom (stealth), Weaver (summons wisps), Siege Ram, Aegis (shield aura), Storm Hawk. 3 powers: Gravity Well, Echo, Fast-Forward. Laboratory research (troops 1–8, powers 1–5). Clan Keep reinforcements and defending garrison. Obstacles that hide shards. An island that grows with the Core. Save v2 with migration. Automated tests (`node tests/run.mjs`). |
+| **M2 — Story** | 3 acts, 30+ islands, biomes, characters with portraits and dialogue, boss mechanics, play-based tutorial. |
+| **M3 — 4th dimension** | Timeline event icons, Time Echo mode, cinematic auto-camera, photo mode, clip export, smarter AI, richer destruction, hit-stop, Core slow-mo, highlight reel. |
+| **M4 — Progression & UI** | Quests, achievements, season track, leagues, shields, base editor with layouts, new screens, music and sound expansion, Hindi option. |
+| **M5 — Art & release** | Level visuals, terrain, weather and day-night, post-processing, LOD and auto tier, stress test, signing via secrets, privacy policy, store assets. |
+| **M6 — Online** | Accounts, cloud save, real bases, real raids, leaderboards, clans, chat, donations, wars, server-side verification (needs one backend account). |
+
+**Economy model** (from `tests/run.mjs`): Core 1→2 takes about 0.5 h of play, Core 9→10 about 140 h, and the whole game about 280 h.

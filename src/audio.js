@@ -68,6 +68,8 @@ export class Audio {
   zap() { if (!this.throttle('zap', 0.08)) return; this.burst(0.2, 3000, 4, 0.25, 'highpass', 1); this.tone(140, 0.2, 'sawtooth', 0.08, 2); }
   boom(k = 1) { if (!this.throttle('boom', 0.05)) return; this.burst(0.6 * k + 0.2, 700, 0.8, 0.6 * k); this.tone(60, 0.5, 'sine', 0.4 * k, 0.5); }
   collapse(size) { this.burst(1.4, 500, 0.7, 0.7); this.tone(50, 1.0, 'sine', 0.5, 0.6); this.burst(0.9, 2500, 1, 0.15, 'bandpass', 0.4); }
+  spring() { this.tone(180, 0.25, 'square', 0.1, 4); this.burst(0.15, 2000, 3, 0.15, 'bandpass', 1); }
+  horn() { this.tone(220, 0.6, 'sawtooth', 0.08, 1.05); this.tone(330, 0.6, 'sawtooth', 0.05, 1.05, 0.05); }
   crumble() { if (!this.throttle('crumble', 0.05)) return; this.burst(0.4, 1200, 1, 0.3, 'bandpass', 0.5); }
   hit() { if (!this.throttle('hit', 0.05)) return; this.burst(0.06, 2500, 3, 0.12, 'bandpass', 1); }
   death() { if (!this.throttle('death', 0.06)) return; this.tone(500, 0.3, 'triangle', 0.08, 0.5); }

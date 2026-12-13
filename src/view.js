@@ -1,6 +1,6 @@
 // Draws a base (home or enemy) and a battle on top of it.
 import * as THREE from '../vendor/three.js';
-import { BUILDINGS, TROOPS, POWERS, GRID } from './data.js';
+import { BUILDINGS, TROOPS, HEROES, POWERS, GRID } from './data.js';
 import { buildingModel, TroopRig, Walls, CLAN_COLORS, C } from './models.js';
 import { Particles, Debris, Bolts, Projectiles, Bars, ringMesh } from './fx.js';
 
@@ -18,6 +18,7 @@ export class BaseView {
     this.smoke = new Particles(this.scene, 1500, false);
     this.debris = new Debris(this.scene);
     this.bolts = new Bolts(this.scene);
+    this.beams = new Bolts(this.scene, 0xff8a30, 0.05);
     this.projs = new Projectiles(this.scene);
     this.bars = new Bars(this.scene);
     this.rubble = new THREE.Group();
@@ -38,7 +39,8 @@ export class BaseView {
       const size = BUILDINGS[r.type].size;
       g.position.set(r.x + size / 2 + OFF, 0, r.z + size / 2 + OFF);
       this.scene.add(g);
-      const it = { i, rec: r, group: g, anim: g.userData.anim, size, type: r.type, stage: 0, smokeT: Math.random(), recoil: 0, flash: 0, dead: false };
+      const it = { i, rec: r, group: g, anim: g.userData.anim, size, type: r.type, stage: 0, smokeT: Math.random(), recoil: 0, flash: 0, dead: false, trap: BUILDINGS[r.type].cat === 'trap' };
+      if (it.trap && opts.battle) g.visible = false;
       if (BUILDINGS[r.type].cat === 'defence') {
         it.ring = ringMesh(0x6ff6e6, size / 2 + 0.25, { inner: 0.9 });
         it.ring.position.set(g.position.x, 0.06, g.position.z);
@@ -92,7 +94,7 @@ export class BaseView {
     for (const z of this.zones) this.scene.remove(z.mesh);
     this.zones = [];
     this.rubble.clear();
-    this.fx.clear(); this.smoke.clear(); this.debris.clear(); this.bolts.clear(); this.projs.clear();
+    this.fx.clear(); this.smoke.clear(); this.debris.clear(); this.bolts.clear(); this.beams.clear(); this.projs.clear();
     this.bars.begin(); this.bars.end();
   }
   item(i) { return this.byIndex?.get(i); }
@@ -107,6 +109,7 @@ export class BaseView {
     if (a.fire) { a.fire.scale.y = 1 + Math.sin(t * 13) * 0.15 + Math.sin(t * 7.3) * 0.1; if (Math.random() < dt * 8) this.fx.add({ x: it.group.position.x, y: 0.9, z: it.group.position.z, vx: (Math.random() - 0.5) * 0.3, vy: 1.2, vz: (Math.random() - 0.5) * 0.3, life: 0.7, size: 0.18, color: [1, 0.6, 0.2] }); }
     if (a.liquid) a.liquid.scale.y = it.fill ?? 0.8;
     if (a.fill) a.fill.scale.setScalar(0.4 + (it.fill ?? 0.6) * 0.8);
+    if (a.atom) { a.atom.rotation.y = t * 2; a.atom.rotation.x = Math.sin(t) * 0.6; }
     if (a.gem) { a.gem.rotation.y = t * 2; a.gem.position.y = 3.8 + Math.sin(t * 2) * 0.12; }
     if (a.clock) a.clock.forEach((r, k) => { r.rotation.x = Math.PI / 2 + Math.sin(t * 0.7 + k) * 0.3; r.rotation.z = t * (k ? -1.4 : 0.9); });
     if (!b) {
@@ -131,6 +134,7 @@ export class BaseView {
       r.rotation.z = t * (k % 2 ? -2 : 2);
       r.scale.setScalar(on ? 1 + it.flash * 0.6 : 0.85);
     });
+    if (it.type === 'beam' && it.anim.turret) it.anim.turret.children.forEach((m) => { if (m.material === undefined) return; });
     if (a.heat) a.heat.emissiveIntensity = Math.max(0, 1 - frac) * 2.2;
     if (a.barrel) a.barrel.position.z = 0.1 - it.recoil * 0.35;
     if (a.lances) a.lances.forEach((l, k) => { l.visible = frac >= 0.33 * (k + 1) - 0.01 || it.burstShown > k; l.position.y = 0.75 + (frac >= 1 ? Math.sin(t * 4 + k) * 0.03 : 0); });
@@ -145,6 +149,7 @@ export class BaseView {
     this.bars.begin();
     for (const it of this.items) {
       const b = s.buildings[it.i];
+      if (it.trap) { it.group.visible = false; continue; }
       if (b.dead) {
         if (!it.dead) this.destroy(it, b);
         continue;
@@ -290,6 +295,51 @@ export class BaseView {
       }
       case 'heal': { const t = troopView?.pos(ev.id); if (t) this.fx.burst(t.x, 0.6, t.z, 10, { speed: 2.5, life: 0.6, size: 0.25, color: [0.5, 1, 0.6], up: 0.3, spread: 3 }); break; }
       case 'revive': case 'rewound': { const t = troopView?.pos(ev.id); if (t) for (let k = 0; k < 14; k++) { const a = k * 0.9; this.fx.add({ x: t.x + Math.cos(a) * 0.5, y: k * 0.1, z: t.z + Math.sin(a) * 0.5, vx: -Math.sin(a), vy: 1, vz: Math.cos(a), life: 0.8, size: 0.25, color: [0.8, 0.6, 1] }); } break; }
+      case 'trap': {
+        const x = ev.x + OFF, z = ev.z + OFF;
+        if (ev.type === 'airbomb') { this.fx.burst(x, 2.6, z, 40, { speed: 6, life: 0.5, size: 0.5, color: [0.5, 0.85, 1] }); A?.boom(0.7); }
+        else if (ev.type === 'amine') { this.fx.burst(x, 0.3, z, 45, { speed: 6, life: 0.55, size: 0.5, color: [0.75, 0.45, 1] }); this.dust(x, z, 2, 10); A?.boom(0.8); this.shake = Math.max(this.shake, 0.3); }
+        else { this.fx.burst(x, 0.3, z, 14, { speed: 3, life: 0.4, size: 0.3, color: [1, 0.9, 0.6] }); A?.spring?.(); }
+        break;
+      }
+      case 'launch': for (const id of ev.ids) troopView?.fling(id); break;
+      case 'garrison': { const it = this.item(ev.id); if (it) this.fx.burst(it.group.position.x, 1.5, it.group.position.z, 30, { speed: 4, life: 0.6, size: 0.4, color: [1, 0.4, 0.35] }); A?.horn?.(); break; }
+      case 'beam': {
+        const it = this.item(ev.id); const t = troopView?.pos(ev.target);
+        if (it && t) {
+          const sx = it.group.position.x, sz = it.group.position.z;
+          this.beams.add([[sx, 1.9, sz], [t.x, (t.y || 0) + 0.6, t.z]], 0.24);
+          this.fx.add({ x: t.x, y: (t.y || 0) + 0.6, z: t.z, vx: 0, vy: 0.5, vz: 0, life: 0.3, size: 0.3 + ev.heat * 0.6, color: [1, 0.5 + ev.heat * 0.3, 0.2] });
+          this.beams.mat.color.setRGB(1, 0.55 - ev.heat * 0.3, 0.2 + ev.heat * 0.2);
+        }
+        if (Math.random() < 0.3) A?.zap();
+        break;
+      }
+      case 'erase': {
+        const pts = [];
+        for (let k = 0; k <= 10; k++) { const f = k / 10; pts.push({ x: ev.fx + (ev.tx - ev.fx) * f + OFF, z: ev.fz + (ev.tz - ev.fz) * f + OFF }); }
+        for (const q of pts) this.fx.add({ x: q.x, y: 0.6, z: q.z, vx: 0, vy: 0.3, vz: 0, life: 0.8, size: 0.35, color: [0.8, 0.6, 1] });
+        A?.power('rewind');
+        break;
+      }
+      case 'ability': {
+        const x = ev.x + OFF, z = ev.z + OFF, c = new THREE.Color(HEROES[ev.type].color);
+        for (let k = 0; k < 40; k++) { const a = (k / 40) * Math.PI * 2; this.fx.add({ x: x + Math.cos(a) * 0.5, y: 0.3, z: z + Math.sin(a) * 0.5, vx: Math.cos(a) * 6, vy: 0.5, vz: Math.sin(a) * 6, life: 0.6, size: 0.4, color: [c.r, c.g, c.b] }); }
+        this.shake = Math.max(this.shake, 0.25);
+        A?.power(ev.type === 'kairo' ? 'stasis' : 'starfall');
+        this.onAbility?.(ev);
+        break;
+      }
+      case 'whirl': { const t = troopView?.pos(ev.id); if (t) for (let k = 0; k < 10; k++) { const a = Math.random() * 6.28; this.fx.add({ x: t.x + Math.cos(a) * 1.5, y: 0.6, z: t.z + Math.sin(a) * 1.5, vx: -Math.sin(a) * 5, vy: 0.2, vz: Math.cos(a) * 5, life: 0.3, size: 0.3, color: [1, 0.35, 0.3] }); } A?.hit(); break; }
+      case 'summon': case 'echo': case 'fade': { const t = troopView?.pos(ev.id) || troopView?.pos(ev.from); if (t) this.fx.burst(t.x, 0.5, t.z, 10, { speed: 2, life: 0.5, size: 0.25, color: ev.e === 'echo' ? [0.9, 0.95, 1] : [0.8, 0.6, 1], up: 0.5 }); break; }
+      case 'pulse': {
+        const x = ev.x + OFF, z = ev.z + OFF;
+        for (let k = 0; k < 24; k++) { const a = Math.random() * 6.28, r = ev.r; this.fx.add({ x: x + Math.cos(a) * r, y: 0.4, z: z + Math.sin(a) * r, vx: -Math.cos(a) * r * 2, vy: 0.3, vz: -Math.sin(a) * r * 2, life: 0.5, size: 0.35, color: [0.4, 0.45, 1] }); }
+        this.shake = Math.max(this.shake, 0.15);
+        A?.boom(0.5);
+        break;
+      }
+      case 'clash': if (Math.random() < 0.5) { const t = troopView?.pos(ev.id); if (t) this.fx.burst(t.x + Math.sin(t.face) * 0.4, 0.5, t.z + Math.cos(t.face) * 0.4, 3, { speed: 1.5, life: 0.2, size: 0.15, color: [1, 0.9, 0.6] }); A?.hit(); } break;
       case 'strike': { const b = s.buildings[ev.b]; const t = troopView?.pos(ev.id); if (b && t && Math.random() < 0.6) this.fx.burst(t.x + Math.sin(t.face) * 0.5, 0.5, t.z + Math.cos(t.face) * 0.5, 3, { speed: 1.5, life: 0.2, size: 0.15, color: [1, 0.9, 0.6] }); A?.hit(); break; }
     }
   }
@@ -339,7 +389,7 @@ export class BaseView {
       for (const it of this.items) this.animate(dt, t, it, null);
     }
     this.updateZones(dt, t);
-    this.fx.update(dt); this.smoke.update(dt); this.debris.update(dt); this.bolts.update(dt);
+    this.fx.update(dt); this.smoke.update(dt); this.debris.update(dt); this.bolts.update(dt); this.beams.update(dt);
   }
   endBars() { this.bars.end(); }
 }
@@ -362,15 +412,20 @@ export class TroopView {
     this.state = new Map(); // id -> {walk, x, z, deadT}
     this.ghosts = []; // dying troops fading out
   }
-  rig(type, enemy) {
-    const k = type + (enemy ? 'e' : '');
-    if (!this.rigs[k]) this.rigs[k] = new TroopRig(this.scene, type, TROOPS[type].color, 160);
+  rig(type, variant = '') {
+    const k = type + ':' + variant;
+    if (!this.rigs[k]) {
+      const def = TROOPS[type] || HEROES[type];
+      const color = variant === 'def' ? 0x9a2f2f : def.color;
+      this.rigs[k] = new TroopRig(this.scene, type, color, HEROES[type] ? 4 : 160, variant === 'ghost' ? 'ghost' : '');
+    }
     return this.rigs[k];
   }
+  fling(id) { for (const g of this.ghosts) if (g.id === id) g.flung = true; }
   pos(id) { return this.state.get(id); }
   death(id, s) {
     const st = this.state.get(id);
-    if (st) this.ghosts.push({ ...st, t: 0 });
+    if (st) this.ghosts.push({ ...st, id, t: 0 });
   }
   sync(s, dt, t, camera, fx) {
     camQ.copy(camera.quaternion);
@@ -378,24 +433,29 @@ export class TroopView {
     for (const tr of s.troops) {
       let st = this.state.get(tr.id);
       const x = tr.x + OFF, z = tr.z + OFF;
-      if (!st) { st = { walk: 0, x, z, face: tr.face, type: tr.type, y: tr.y }; this.state.set(tr.id, st); }
+      if (!st) { st = { walk: 0, x, z, face: tr.face, type: tr.type, y: tr.y, variant: '' }; this.state.set(tr.id, st); }
+      st.variant = tr.echo || tr.hidden ? 'ghost' : tr.team === 'def' && !tr.hero ? 'def' : '';
       const moved = Math.hypot(x - st.x, z - st.z);
-      st.walk += moved * (TROOPS[tr.type].space >= 5 ? 3 : 7);
+      st.walk += moved * ((TROOPS[tr.type]?.space ?? 3) >= 5 ? 3 : 7);
       st.x = x; st.z = z; st.face = tr.face; st.y = tr.y; st.type = tr.type;
       if (tr.dead) continue;
-      const d = TROOPS[tr.type];
+      const d = TROOPS[tr.type] || HEROES[tr.type];
       const atk = tr.attacking ? Math.max(0, Math.min(1, 1 - tr.cool / d.rate)) : 0;
       const bob = tr.air ? Math.sin(t * 2 + tr.id) * 0.15 : 0;
-      const sc = tr.type === 'colossus' ? 1 : tr.air ? 1 : 1.05;
-      this.rig(tr.type).push(x, tr.y + bob, z, tr.face, tr.moving ? st.walk : 0, atk, t + tr.id, sc);
-      if (tr.hp < tr.maxHp) this.bars.push(x, tr.y + (tr.type === 'colossus' ? 1.9 : tr.air ? 0.6 : 1.15), z, tr.type === 'colossus' ? 0.9 : 0.5, tr.hp / tr.maxHp, 0x7fe08a, camQ);
+      const sc = tr.hero ? 1.3 : tr.type === 'wisp' ? 0.9 : 1.05;
+      const spin = tr.whirlT > 0 ? t * 18 : 0;
+      this.rig(tr.type, st.variant).push(x, tr.y + bob, z, tr.face + spin, tr.moving ? st.walk : 0, atk, t + tr.id, sc);
+      const top = tr.hero ? 1.9 : tr.type === 'colossus' || tr.type === 'ram' ? 1.9 : tr.air ? 0.6 : 1.15;
+      if (tr.hp < tr.maxHp || tr.hero) this.bars.push(x, tr.y + top, z, tr.hero ? 0.9 : tr.type === 'colossus' ? 0.9 : 0.5, tr.hp / tr.maxHp, tr.hero ? 0xf2c14e : tr.team === 'def' ? 0xff6a5a : 0x7fe08a, camQ);
+      if (tr.hero && tr.team === 'atk' && fx && Math.random() < dt * 4) { const c = new THREE.Color(d.color); fx.add({ x, y: 0.1, z, vx: 0, vy: 0.4, vz: 0, life: 0.6, size: 0.25, color: [c.r, c.g, c.b], alpha: 0.6 }); }
       if (tr.hasted && fx && Math.random() < dt * 10) fx.add({ x, y: 0.3, z, vx: 0, vy: 0.6, vz: 0, life: 0.4, size: 0.2, color: [1, 0.4, 0.8] });
       if (tr.slowed && fx && Math.random() < dt * 4) fx.add({ x, y: 0.8, z, vx: 0, vy: 0.2, vz: 0, life: 0.6, size: 0.2, color: [0.8, 0.6, 1] });
     }
     // dying: sink and fade with a soul wisp
-    this.ghosts = this.ghosts.filter((g) => (g.t += dt) < 0.8);
+    this.ghosts = this.ghosts.filter((g) => (g.t += dt) < (g.flung ? 1.6 : 0.8));
     for (const g of this.ghosts) {
-      this.rig(g.type).push(g.x, g.y - g.t * 0.6, g.z, g.face, 0, 0, t, Math.max(0.01, 1 - g.t * 1.2));
+      if (g.flung) { const f = g.t; this.rig(g.type, g.variant).push(g.x + Math.sin(g.face + 3) * f * 6, (g.y || 0) + f * 7 - f * f * 6, g.z + Math.cos(g.face + 3) * f * 6, g.face + f * 10, 0, 0, t, 1); continue; }
+      this.rig(g.type, g.variant).push(g.x, g.y - g.t * 0.6, g.z, g.face, 0, 0, t, Math.max(0.01, 1 - g.t * 1.2));
       if (fx && Math.random() < dt * 10) fx.add({ x: g.x, y: g.y + 0.5, z: g.z, vx: 0, vy: 1.5, vz: 0, life: 0.6, size: 0.25, color: [0.85, 0.8, 1], alpha: 0.7 });
     }
     for (const r of Object.values(this.rigs)) r.end();

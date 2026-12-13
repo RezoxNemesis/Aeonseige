@@ -1,5 +1,5 @@
 // Campaign islands, rival matchmaking and AI raiders that attack your base while you're away.
-import { generateBase, rivalIdentity } from './layout.js';
+import { generateBase, rivalIdentity, generateGarrison } from './layout.js';
 import { createBattle, applyInput, step, rng, canDeploy } from './sim.js';
 import { TROOPS, GRID } from './data.js';
 
@@ -20,20 +20,21 @@ export const CAMPAIGN = [
 
 export function campaignBase(i) {
   const c = CAMPAIGN[i];
-  return { buildings: generateBase(c.lvl, 9001 + i * 77), loot: { sun: c.reward[0] * 2, aether: c.reward[1] * 2 } };
+  return { buildings: generateBase(c.lvl, 9001 + i * 77), loot: { sun: c.reward[0] * 2, aether: c.reward[1] * 2 }, garrison: generateGarrison(c.lvl, 9001 + i), garrisonLvl: Math.max(1, Math.floor(c.lvl) - 1) };
 }
 
 // a rival matched to your strength
 export function findRival(core, trophies, seed) {
   const [r1, s1] = rng(seed);
   const [r2] = rng(s1);
-  const lvl = Math.max(1, Math.min(6, core - 0.4 + r1 * 0.9 + Math.min(0.3, trophies / 3000)));
+  const lvl = Math.max(1, Math.min(10, core - 0.4 + r1 * 0.9 + Math.min(0.3, trophies / 3000)));
   const id = rivalIdentity(seed);
   const lootScale = 400 * Math.pow(lvl, 1.9);
   return {
     seed, lvl, ...id,
     trophies: Math.max(0, Math.round(trophies + (r2 - 0.5) * 120)),
     buildings: generateBase(lvl, seed),
+    garrison: generateGarrison(lvl, seed + 3), garrisonLvl: Math.max(1, Math.floor(lvl) - 2),
     loot: { sun: Math.round(lootScale * (0.8 + r1 * 0.8)), aether: Math.round(lootScale * (0.8 + r2 * 0.8)) },
   };
 }
@@ -41,16 +42,26 @@ export function findRival(core, trophies, seed) {
 // ------------------------------------------------------------ AI attacker
 // Picks a side, sends tanks first, then breakers, then the main wave; powers on hot spots.
 export function aiArmy(strength) {
-  const s = Math.max(1, Math.min(6, strength));
-  const t = { sentinel: Math.round(8 + s * 4), archer: Math.round(6 + s * 4) };
-  if (s >= 2) { t.raider = Math.round(s * 2); t.sapper = Math.round(s); }
+  const s = Math.max(1, Math.min(10, strength));
+  const t = { sentinel: Math.round(8 + s * 3), archer: Math.round(6 + s * 3) };
+  if (s >= 2) { t.raider = Math.round(s * 1.5); t.sapper = Math.round(s); }
   if (s >= 3) t.colossus = Math.floor(s / 2);
   if (s >= 4) t.skyray = Math.floor(s / 2);
   if (s >= 5) t.mender = 1;
+  if (s >= 6) t.phantom = Math.floor(s / 2);
+  if (s >= 7) { t.weaver = 1; t.ram = 1; }
+  if (s >= 8) t.aegis = 1;
+  if (s >= 9) t.hawk = 2;
   const p = { starfall: 1 };
   if (s >= 2) p.haste = 1;
   if (s >= 4) p.stasis = 1;
-  return { troops: t, powers: p, troopLvl: Math.max(1, Math.min(5, Math.round(s - 1))), powerLvl: s >= 5 ? 3 : s >= 3 ? 2 : 1 };
+  if (s >= 6) p.gravity = 1;
+  const lv = Math.max(1, Math.min(8, Math.round(s - 1)));
+  const levels = {}; for (const k of Object.keys(t)) levels[k] = lv;
+  const heroes = {};
+  if (s >= 4) heroes.kairo = Math.min(10, Math.round((s - 3) * 1.5));
+  if (s >= 6) heroes.valka = Math.min(10, Math.round((s - 5) * 2));
+  return { troops: t, powers: p, levels, powerLevels: {}, heroes, keep: {}, troopLvl: lv, powerLvl: s >= 5 ? 3 : s >= 3 ? 2 : 1 };
 }
 
 export function aiPlan(s, seed) {
@@ -67,7 +78,7 @@ export function aiPlan(s, seed) {
     return null;
   };
   let tick = 60;
-  const order = ['colossus', 'sapper', 'sentinel', 'skyray', 'archer', 'raider', 'mender'];
+  const order = ['ram', 'colossus', 'aegis', 'sapper', 'sentinel', 'phantom', 'skyray', 'hawk', 'archer', 'weaver', 'raider', 'mender'];
   for (const type of order) {
     const n = s.army.troops[type] || 0;
     for (let i = 0; i < n; i++) {
@@ -76,6 +87,11 @@ export function aiPlan(s, seed) {
       tick += type === 'colossus' ? 20 : 3;
     }
     tick += 45;
+  }
+  for (const h of Object.keys(s.army.heroes)) {
+    const p = spot(0.6);
+    if (p) { inputs.push({ tick, k: 'hero', type: h, x: p[0], z: p[1] }); inputs.push({ tick: tick + 450, k: 'ability', type: h }); }
+    tick += 30;
   }
   // powers: aimed later at the middle of the base on that side
   let pt = 600;
@@ -91,9 +107,9 @@ export function aiPlan(s, seed) {
 }
 
 // run an AI raid fully (used for the defence log); returns result + replay recipe
-export function simulateRaid(baseRecords, loot, strength, seed) {
+export function simulateRaid(baseRecords, loot, strength, seed, opts = {}) {
   const army = aiArmy(strength);
-  const base = { buildings: baseRecords.map(({ type, lvl, x, z }) => ({ type, lvl: Math.max(1, lvl), x, z })), loot };
+  const base = { buildings: baseRecords.filter((b) => b.type !== 'tree' && b.type !== 'rock').map(({ type, lvl, x, z }) => ({ type, lvl: Math.max(1, lvl), x, z })), loot, garrison: opts.garrison || {}, garrisonLvl: opts.garrisonLvl || 1 };
   const s = createBattle(base, army, seed);
   const inputs = aiPlan(s, seed + 1);
   // inputs were planned on a fresh battle; replay them through the clock
@@ -102,7 +118,7 @@ export function simulateRaid(baseRecords, loot, strength, seed) {
     while (k < inputs.length && inputs[k].tick === s.tick) applyInput(s, inputs[k++]);
     step(s);
     s.events.length = 0;
-    if (k >= inputs.length && s.tick > 60 && s.troops.every((t) => t.dead) && Object.values(s.army.troops).every((n) => n === 0)) break;
+    if (k >= inputs.length && s.tick > 60 && s.troops.every((t) => t.dead || t.team === 'def') && Object.values(s.army.troops).every((n) => n === 0)) break;
   }
   return { result: s.result || { stars: s.stars, pct: s.pct, loot: s.loot, why: 'army' }, inputs, army, seed, base };
 }
