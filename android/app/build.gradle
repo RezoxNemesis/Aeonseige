@@ -1,0 +1,33 @@
+plugins { id 'com.android.application' }
+
+android {
+  namespace 'com.rezox.aeon'
+  compileSdk 34
+  defaultConfig {
+    applicationId 'com.rezox.aeon'
+    minSdk 24
+    targetSdk 34
+    versionCode = Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER') ?: '1')
+    versionName "1.0.${System.getenv('GITHUB_RUN_NUMBER') ?: '0'}"
+  }
+  signingConfigs {
+    // Fixed key kept in the repo so every build installs as an update over the last one.
+    shared {
+      storeFile file('../aeon-release.keystore')
+      storePassword 'aeonsiege42'
+      keyAlias 'aeon'
+      keyPassword 'aeonsiege42'
+    }
+  }
+  buildTypes {
+    release {
+      minifyEnabled false
+      signingConfig signingConfigs.shared
+    }
+  }
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_17
+    targetCompatibility JavaVersion.VERSION_17
+  }
+  aaptOptions { noCompress 'html' }
+}

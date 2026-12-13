@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#07091a">
+<title>Aeon Siege</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="gSun" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset=".5" stop-color="#f2c14e"/><stop offset="1" stop-color="#b8741e"/></linearGradient>
+    <linearGradient id="gAe" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f0d8ff"/><stop offset=".5" stop-color="#a874ff"/><stop offset="1" stop-color="#5a2fb0"/></linearGradient>
+    <linearGradient id="gSh" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e0fffb"/><stop offset=".5" stop-color="#57e8da"/><stop offset="1" stop-color="#14857f"/></linearGradient>
+  </defs>
+  <symbol id="i-sun" viewBox="0 0 24 24"><path d="M12 2l6 6-6 14-6-14z" fill="url(#gSun)" stroke="#6b3e0c" stroke-width="1.2" stroke-linejoin="round"/><path d="M6 8h12M12 2v20" stroke="#fff6c8" stroke-width=".8" opacity=".7"/></symbol>
+  <symbol id="i-aether" viewBox="0 0 24 24"><path d="M12 2c4 6 7 9 7 13a7 7 0 01-14 0c0-4 3-7 7-13z" fill="url(#gAe)" stroke="#33155f" stroke-width="1.2"/><circle cx="9.5" cy="14" r="2" fill="#fff" opacity=".6"/></symbol>
+  <symbol id="i-shard" viewBox="0 0 24 24"><path d="M12 1l5 7-5 15-5-15z" fill="url(#gSh)" stroke="#0b4a46" stroke-width="1.2" stroke-linejoin="round"/><path d="M4 9l3-1 2 6zM20 9l-3-1-2 6z" fill="url(#gSh)" stroke="#0b4a46" stroke-width="1"/></symbol>
+  <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M7 3h10v5a5 5 0 01-10 0zM7 5H3c0 4 2 5 4 5M17 5h4c0 4-2 5-4 5M12 13v4M8 21h8l-1-4H9z" fill="#f2c14e" stroke="#6b3e0c" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+  <symbol id="i-swords" viewBox="0 0 24 24"><path d="M4 3l9 9M3 4l2-1M20 3l-9 9M21 4l-2-1M7 14l-3 3 3 3 3-3M17 14l3 3-3 3-3-3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-hammer" viewBox="0 0 24 24"><path d="M14 4l6 6-3 3-6-6zM11 7l-8 8 3 3 8-8" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-shop" viewBox="0 0 24 24"><path d="M4 9h16l-1 11H5zM8 9V7a4 4 0 018 0v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-army" viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8 12l3 3 5-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-clan" viewBox="0 0 24 24"><path d="M6 2v20M6 3h12l-3 4 3 4H6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-log" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5zM8 9h8M8 13h8M8 17h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12l5 5 11-11" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 4l7 8h-4v8H9v-8H5z" fill="currentColor"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6M12 7v.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="currentColor"/></symbol>
+  <symbol id="i-orbit" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="10" ry="4.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M20 9l2 3-3 1" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="currentColor"/></symbol>
+  <symbol id="i-top" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="currentColor"/></symbol>
+  <symbol id="i-rewind" viewBox="0 0 24 24"><path d="M11 5l-8 7 8 7zM21 5l-8 7 8 7z" fill="currentColor"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V3h11l-2 4 2 4H5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2l3 7 7 .6-5.4 4.7 1.7 7.2L12 17.8 5.7 21.5l1.7-7.2L2 9.6 9 9z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-builder" viewBox="0 0 24 24"><path d="M4 14a8 8 0 0116 0zM3 14h18v3H3zM12 6v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 16V4h12" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+</svg>
+
+<canvas id="c"></canvas>
+<div id="vignette"></div>
+
+<div id="loading"><div class="sigil"></div><h1 class="logo">AEON<span>SIEGE</span></h1><p id="loadText">Gathering the Shards…</p></div>
+
+<div id="title" class="hidden">
+  <h1 class="logo big">AEON<span>SIEGE</span></h1>
+  <p class="tag">Build a citadel in the sky. Bend time to conquer.</p>
+  <div id="nameBox" class="hidden"><label>Your name, Chronarch</label><input id="nameIn" maxlength="14" placeholder="Chronarch"></div>
+  <button id="btnBegin" class="cta">Enter the Aeon</button>
+  <p class="foot">v1.0 · made with Claude</p>
+</div>
+
+<!-- HOME -->
+<div id="home" class="hud hidden">
+  <div id="profile" class="glass">
+    <div class="lvl" id="pLvl">1</div>
+    <div><b id="pName">Chronarch</b><div class="sub"><svg><use href="#i-trophy"/></svg><span id="pTro">0</span> · <span id="pLeague">Dust</span></div><div class="sub clanline" id="pClan"></div></div>
+  </div>
+  <div id="res">
+    <div class="pill" id="rSun"><svg><use href="#i-sun"/></svg><div><b>0</b><i><em></em></i></div></div>
+    <div class="pill" id="rAe"><svg><use href="#i-aether"/></svg><div><b>0</b><i><em></em></i></div></div>
+    <div class="pill" id="rSh"><svg><use href="#i-shard"/></svg><div><b>0</b></div></div>
+  </div>
+  <div id="buildersPill" class="glass small"><svg><use href="#i-builder"/></svg><span id="bCount">0/0</span></div>
+  <button id="btnAttack" class="bigbtn attack"><svg><use href="#i-swords"/></svg><span>Attack</span></button>
+  <div id="dock">
+    <button class="dockbtn" id="btnShop"><svg><use href="#i-shop"/></svg><span>Build</span></button>
+    <button class="dockbtn" id="btnArmy"><svg><use href="#i-army"/></svg><span>Army</span><i class="badge hidden" id="armyBadge"></i></button>
+    <button class="dockbtn" id="btnClan"><svg><use href="#i-clan"/></svg><span>Clan</span></button>
+    <button class="dockbtn" id="btnLog"><svg><use href="#i-log"/></svg><span>Defence</span><i class="badge hidden" id="logBadge"></i></button>
+    <button class="dockbtn" id="btnSettings"><svg><use href="#i-gear"/></svg><span>Settings</span></button>
+  </div>
+  <div id="sel" class="glass hidden">
+    <div class="selhead"><b id="selName"></b><span id="selLvl"></span></div>
+    <div id="selStatus" class="sub"></div>
+    <div id="selBtns"></div>
+  </div>
+  <div id="placeBar" class="hidden"><button class="round ok" id="placeOk"><svg><use href="#i-check"/></svg></button><button class="round no" id="placeNo"><svg><use href="#i-x"/></svg></button></div>
+</div>
+
+<!-- BATTLE -->
+<div id="battle" class="hud hidden">
+  <div id="enemy" class="glass"><div class="emblem" id="eEmb"></div><div><b id="eName"></b><div class="sub" id="eClan"></div><div class="loot"><span><svg><use href="#i-sun"/></svg><b id="lSun">0</b></span><span><svg><use href="#i-aether"/></svg><b id="lAe">0</b></span></div></div></div>
+  <div id="clock" class="glass"><small id="phase">Scout</small><b id="timer">0:30</b></div>
+  <div id="score" class="glass"><div class="stars"><svg><use href="#i-star"/></svg><svg><use href="#i-star"/></svg><svg><use href="#i-star"/></svg></div><b id="pct">0%</b></div>
+  <div id="lens" class="glass">
+    <small>Chrono Lens</small>
+    <div class="seg" id="speedSeg"><button data-s="0.25">¼×</button><button data-s="0.5">½×</button><button data-s="1" class="on">1×</button><button data-s="2">2×</button></div>
+    <div class="seg cams" id="camSeg"><button data-c="free" title="Free camera"><svg><use href="#i-orbit"/></svg></button><button data-c="follow" title="Follow a troop"><svg><use href="#i-eye"/></svg></button><button data-c="top" title="Top view"><svg><use href="#i-top"/></svg></button></div>
+  </div>
+  <div id="tray"></div>
+  <button id="btnEnd" class="pillbtn danger"><svg><use href="#i-flag"/></svg>End battle</button>
+  <div id="hint" class="hidden"></div>
+</div>
+
+<!-- REPLAY -->
+<div id="replay" class="hud hidden">
+  <div id="rTitle" class="glass"><small>Timeline</small><b id="rName"></b></div>
+  <div id="timeline" class="glass">
+    <button class="round" id="rPlay"><svg><use href="#i-pause"/></svg></button>
+    <div class="track"><input type="range" id="rSlider" min="0" max="1000" value="0"><div id="rMarks"></div></div>
+    <b id="rTime">0:00</b>
+    <div class="seg" id="rSpeed"><button data-s="0.25">¼×</button><button data-s="1" class="on">1×</button><button data-s="2">2×</button><button data-s="4">4×</button></div>
+    <div class="seg cams" id="rCam"><button data-c="free"><svg><use href="#i-orbit"/></svg></button><button data-c="follow"><svg><use href="#i-eye"/></svg></button><button data-c="top"><svg><use href="#i-top"/></svg></button></div>
+    <button class="pillbtn" id="rExit">Done</button>
+  </div>
+</div>
+
+<div id="modal" class="hidden"><div class="sheet"><header><h2 id="mTitle"></h2><button class="round close" id="mClose"><svg><use href="#i-x"/></svg></button></header><div id="mBody"></div></div></div>
+<div id="toasts"></div>
+<div id="flash"></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

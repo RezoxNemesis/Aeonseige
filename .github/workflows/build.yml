@@ -1,0 +1,74 @@
+name: Build Android APK and game
+
+on:
+  push:
+    branches: [aeon-siege]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Bundle the game into one offline file
+        run: |
+          npm i --no-save esbuild@0.24.0 @fontsource/rajdhani@5.3.1 @fontsource/cinzel@5.3.1
+          node tools/build-single.mjs
+          mkdir -p android/app/src/main/assets
+          cp dist/AeonSiege.html android/app/src/main/assets/index.html
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Android SDK
+        run: |
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK/cmdline-tools" ]; then
+            SDK="$HOME/android-sdk"; mkdir -p "$SDK/cmdline-tools"
+            curl -sL -o clt.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            unzip -q clt.zip -d "$SDK/cmdline-tools" && mv "$SDK/cmdline-tools/cmdline-tools" "$SDK/cmdline-tools/latest"
+          fi
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          MGR=$(ls "$SDK"/cmdline-tools/*/bin/sdkmanager | head -1)
+          yes | "$MGR" --licenses > /dev/null || true
+          "$MGR" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.14.3
+      - name: Build APK
+        working-directory: android
+        run: gradle assembleRelease --no-daemon
+      - name: Collect downloads
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/release/app-release.apk out/AeonSiege.apk
+          cp dist/AeonSiege.html out/AeonSiege.html
+
+      - name: Publish release (download links)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: aeon-${{ github.run_number }}
+          name: Aeon Siege build ${{ github.run_number }}
+          make_latest: false
+          body: |
+            **Android:** download `AeonSiege.apk`, open it, allow "install unknown apps" if asked.
+            **PC / any browser:** download `AeonSiege.html` and open it in Chrome.
+            Built from ${{ github.sha }}.
+          files: |
+            out/AeonSiege.apk
+            out/AeonSiege.html
