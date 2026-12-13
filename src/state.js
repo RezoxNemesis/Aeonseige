@@ -15,7 +15,7 @@ export function newSave() {
     army: { troops: { sentinel: 10, archer: 8 }, powers: { starfall: 1 } },
     queue: [],
     campaign: {}, wins: 0, attacks: 0, destroyed: 0,
-    log: [], lastSeen: now, nextRaid: now + 6 * 60 * 1000,
+    log: [], lastSeen: now, nextRaid: now + 15 * 60 * 1000,
     settings: { quality: 'auto', sound: 0.8, music: true },
     tutorial: 0,
   };

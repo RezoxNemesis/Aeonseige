@@ -157,6 +157,7 @@ class Game {
     this.troops.clear();
     this.view.battle = false;
     this.view.setBase(this.homeRecords(), { clan: this.data.clan?.color || 0 });
+    this.scaffold();
     this.mask.visible = false;
     this.world.grid.material.uniforms.uAlpha.value = 0;
     this.rig.orbit = false; this.rig.follow = null; this.rig.pov = null;
@@ -168,9 +169,23 @@ class Game {
     this.hideSel();
     this.refreshHud(true);
   }
+  scaffold() {
+    for (const it of this.view.items) {
+      const b = this.data.base[it.i];
+      if (!b?.upg) continue;
+      const s = it.size, h = it.group.userData.height * 0.75;
+      const g = new THREE.Group();
+      const wood = new THREE.MeshStandardMaterial({ color: 0x8a5a33, roughness: 0.9 });
+      for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.08, h, 0.08), wood); p.position.set(dx * (s / 2 - 0.15), h / 2, dz * (s / 2 - 0.15)); g.add(p); }
+      for (const y of [h * 0.45, h * 0.9]) for (const [rx, rz, w, d] of [[0, -1, s - 0.2, 0.12], [0, 1, s - 0.2, 0.12], [-1, 0, 0.12, s - 0.2], [1, 0, 0.12, s - 0.2]]) { const p = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, d), wood); p.position.set(rx * (s / 2 - 0.15), y, rz * (s / 2 - 0.15)); g.add(p); }
+      if (b.upg.building) it.group.children.forEach((c) => { if (c.isMesh || c.isGroup) c.scale.y = 0.55; });
+      it.group.add(g);
+    }
+  }
   rebuildHome() {
     const keepSel = this.selected?.id;
     this.view.setBase(this.homeRecords(), { clan: this.data.clan?.color || 0 });
+    this.scaffold();
     for (const [, c] of this.chips) c.remove();
     this.chips.clear();
     if (keepSel) { this.selected = this.data.base.find((b) => b.id === keepSel) || null; if (this.selected) this.showSel(this.selected); }
@@ -997,7 +1012,7 @@ class Game {
     const who = findRival(St.coreLevel(), d.trophies, seed);
     d.log.unshift({ when: Date.now(), name: who.name, clan: who.clan, emblem: who.emblem, color: who.color, stars: r.stars, pct: r.pct, lost, tro, seen: false, base: raid.base, army: raid.army, seed: raid.seed, inputs: raid.inputs });
     d.log = d.log.slice(0, 12);
-    d.nextRaid = Date.now() + (6 + Math.random() * 10) * 60 * 1000;
+    d.nextRaid = Date.now() + (12 + Math.random() * 18) * 60 * 1000;
     St.save();
     this.toast(r.stars ? `${who.name} of the ${who.clan} raided your citadel!` : `Your defences drove off ${who.name}!`, r.stars ? 'err' : 'good');
     this.refreshHud(true);
